@@ -421,3 +421,5 @@ idontknowwhatitis/Microsoft.Windows.CppWinRT.*/
 /tests/
 
 /libs/
+
+*.json

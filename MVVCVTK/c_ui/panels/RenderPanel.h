@@ -27,11 +27,9 @@ public:
 
 signals:
     void primary3DModeRequested(HostRenderMode mode,HostVisibilityParams visibility);
-
     void visibilityRequested(HostVisibilityParams visibility);
-
+    //void rulerVisibilityRequested(HostVisibilityParams vis);
     void isoValueRequested(double value);
-
 	void volumeQualityRequested(HostVolumeQuality quality);
    /* void windowLevelRequested(HostWindowLevelParams windowLevel);*/
 
@@ -52,7 +50,7 @@ private:
 
     QCheckBox* mprPlanesToggle_ = nullptr;
     QCheckBox* crosshairToggle_ = nullptr;
-    QCheckBox* rulerAxesToggle_ = nullptr;
+    //QCheckBox* rulerAxesToggle_ = nullptr;
 
 private:
     double isoValue_ = 0.0;

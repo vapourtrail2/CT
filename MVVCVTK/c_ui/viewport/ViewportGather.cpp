@@ -2,20 +2,9 @@
 
 #include <QEvent> 
 #include <QGridLayout>
-//#include <QMetaObject>
 #include <QToolButton>
 #include <QTimer>
 #include <qdebug.h>
-
-//#include <vtkCallbackCommand.h>
-//#include <vtkCommand.h>
-//#include <vtkImageData.h>
-//#include <vtkImageMapper3D.h>
-//#include <vtkImageProperty.h>
-//#include <vtkImageSlice.h>
-//#include <vtkPropCollection.h>
-//#include <vtkRenderer.h>
-//#include <vtkRendererCollection.h>
 #include <vtkSmartPointer.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 

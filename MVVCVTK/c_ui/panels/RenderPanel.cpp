@@ -8,36 +8,6 @@
 #include <cmath>
 #include <utility>
 
-//constexpr int kWindowLevelSliderSteps = 1000;
-//
-//double valueFromSlider(
-//    int position,
-//    double minimum,
-//    double maximum)
-//{
-//    const double ratio =
-//        position / static_cast<double>(
-//            kWindowLevelSliderSteps);
-//    return minimum + ratio * (maximum - minimum);
-//}
-//
-//int sliderFromValue(//把实际值转换为 0～1000 的滑块位置
-//    double value,
-//    double minimum,
-//    double maximum)
-//{
-//    if (maximum <= minimum) {
-//        return 0;
-//    }
-//
-//    const double ratio = std::clamp(
-//        (value - minimum) / (maximum - minimum),
-//        0.0,
-//        1.0);
-//    return static_cast<int>(std::lround(
-//        ratio * kWindowLevelSliderSteps));
-//}
-
 namespace {
     int allLength = 1000;
 
@@ -98,20 +68,18 @@ RenderPanel::RenderPanel(QWidget* parent)
     wv->addLayout(renderModeRow);
 
     mprPlanesToggle_ = new QCheckBox(
-        QStringLiteral("显示 MPR 平面"), wlGroup);
+        QStringLiteral("导航平面"), wlGroup);
     wv->addWidget(mprPlanesToggle_);
 
-    crosshairToggle_ = new QCheckBox(
-        QStringLiteral("十字线"), wlGroup);
-    wv->addWidget(crosshairToggle_);
+    //crosshairToggle_ = new QCheckBox(
+    //    QStringLiteral("十字线"), wlGroup);
+    //wv->addWidget(crosshairToggle_);
 
-    rulerAxesToggle_ = new QCheckBox(
-        QStringLiteral("标量尺"), wlGroup);
-    wv->addWidget(rulerAxesToggle_);
+    //rulerAxesToggle_ = new QCheckBox(QStringLiteral("标量尺"), wlGroup);
+    //wv->addWidget(rulerAxesToggle_);
 
     mprPlanesToggle_->setChecked(false);
-    crosshairToggle_->setChecked(false);
-    rulerAxesToggle_->setChecked(false);
+    //rulerAxesToggle_->setChecked(false);
 
     /*  windowWidthLabel_ = new QLabel(
         QStringLiteral("窗宽: "), wlGroup);
@@ -304,15 +272,10 @@ void RenderPanel::setConnect() {
         qOverload<int>(&QComboBox::currentIndexChanged),
         this,
         [this](int index) {
-            
             const auto requestedMode = static_cast<HostRenderMode>(renderMode_->itemData(index).toInt());
-
             HostVisibilityParams visibility;
             visibility.isPlanes3DVisible =
                 mprPlanesToggle_->isChecked();
-            visibility.isRulerVisible =
-                rulerAxesToggle_->isChecked();
-
             emit primary3DModeRequested(
                 requestedMode,
                 std::move(visibility));
@@ -327,6 +290,12 @@ void RenderPanel::setConnect() {
             emit volumeQualityRequested(requestedQuality);
         });
 
+    //connect(rulerAxesToggle_, &QCheckBox::toggled, this, [this](bool check) {
+    //    HostVisibilityParams vis;
+    //    vis.isRulerVisible = rulerAxesToggle_->isChecked();
+    //    emit rulerVisibilityRequested(std::move(vis));
+    //    });
+
     connect(
         mprPlanesToggle_,
         &QCheckBox::toggled,
@@ -334,31 +303,23 @@ void RenderPanel::setConnect() {
         [this](bool checked) {
             HostVisibilityParams visibility;
             visibility.isPlanes3DVisible = checked;
-
-            emit visibilityRequested(std::move(visibility));
-        });
-
-    connect(
-        crosshairToggle_,
-        &QCheckBox::toggled,
-        this,
-        [this](bool checked) {
-            HostVisibilityParams visibility;
             visibility.isCrosshairVisible = checked;
 
             emit visibilityRequested(std::move(visibility));
         });
 
-    connect(
-        rulerAxesToggle_,
-        &QCheckBox::toggled,
-        this,
-        [this](bool checked) {
-            HostVisibilityParams visibility;
-            visibility.isRulerVisible = checked;
+    //connect(
+    //    crosshairToggle_,
+    //    &QCheckBox::toggled,
+    //    this,
+    //    [this](bool checked) {
+    //        HostVisibilityParams visibility;
+    //        visibility.isCrosshairVisible = checked;
 
-            emit visibilityRequested(std::move(visibility));
-        });
+    //        emit visibilityRequested(std::move(visibility));
+    //    });
+
+    
 
     connect(
         isoSlider_,

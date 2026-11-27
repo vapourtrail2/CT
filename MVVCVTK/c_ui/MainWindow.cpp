@@ -641,6 +641,13 @@ void CTViewer::connectRenderPanel()
         this,
         &CTViewer::setVisibility);
 
+    //connect(
+    //    renderPanel,
+    //    &RenderPanel::rulerVisibilityRequested,
+    //    this,
+    //    &CTViewer::setrulerVisibility
+    //);
+
     connect(
         renderPanel,
         &RenderPanel::isoValueRequested,
@@ -1263,37 +1270,31 @@ void CTViewer::setVisibility(
     bool isAccepted = true;
 
     HostVisibilityParams primaryVisibility;
-    primaryVisibility.isPlanes3DVisible =visibility.isPlanes3DVisible;
-    primaryVisibility.isRulerVisible =visibility.isRulerVisible;
+    primaryVisibility.isPlanes3DVisible = visibility.isPlanes3DVisible;
+    primaryVisibility.isCrosshairVisible = visibility.isCrosshairVisible;
+    primaryVisibility.isRulerVisible = visibility.isRulerVisible;
 
     HostViewSetRequest request;
-        request.targetView = {
-            "", true, HostRenderViewRole::Primary3D };
-        if (primaryVisibility.isPlanes3DVisible || primaryVisibility.isRulerVisible) {
-            request.visibility = std::move(primaryVisibility);
-            const bool isViewAccepted = sessionManager.sendRequest(std::move(request));
-            isAccepted = isViewAccepted && isAccepted;
-        }
- 
-
-    if (visibility.isCrosshairVisible.has_value()) {
-        constexpr std::array<HostRenderViewRole, 3> sliceRoles{
+    request.targetView = {"", true, HostRenderViewRole::Primary3D };
+    request.visibility = std::move(primaryVisibility);
+    const bool isViewAccepted = sessionManager.sendRequest(std::move(request));
+    isAccepted = isViewAccepted && isAccepted;
+      
+    constexpr std::array<HostRenderViewRole, 3> sliceRoles{
             HostRenderViewRole::TopDownSlice,
             HostRenderViewRole::FrontBackSlice,
             HostRenderViewRole::LeftRightSlice
-        };
-        for (const auto role : sliceRoles) {
+    };
+    for (const auto role : sliceRoles) {
             HostVisibilityParams sliceVisibility;
-            sliceVisibility.isCrosshairVisible =
-                visibility.isCrosshairVisible;
+            sliceVisibility.isCrosshairVisible = visibility.isCrosshairVisible;
             HostViewSetRequest request;
             request.targetView = { "", true, role };
             request.visibility = std::move(sliceVisibility);
             const bool isViewAccepted = sessionManager.sendRequest(std::move(request));
             isAccepted = isViewAccepted && isAccepted;
-        }
     }
-
+  
     if (!isAccepted) {
         statusBar()->showMessage(
             QStringLiteral("显示状态更新失败。"),
@@ -1301,6 +1302,24 @@ void CTViewer::setVisibility(
     }
     workspacePage_->getViewportGather()->requestRefresh();
 }
+
+//void CTViewer::setrulerVisibility(HostVisibilityParams vis)
+//{
+//    if (context_.hasData()) {
+//        return;
+//    }
+//    
+//    SessionManager& manager = context_.getSessionManager();
+//    HostVisibilityParams params;
+//    params.isRulerVisible = vis.isRulerVisible;
+//
+//    HostViewSetRequest req;
+//    req.targetView = { "", true, HostRenderViewRole::Primary3D };
+//    req.visibility = std::move(params);
+//    manager.sendRequest(std::move(req));
+//
+//    workspacePage_->getViewportGather()->requestRefresh();
+//}
 
 void CTViewer::setIsoValue(double isoValue)//ui的value ->core
 {

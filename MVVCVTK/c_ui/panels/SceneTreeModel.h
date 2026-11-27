@@ -22,7 +22,6 @@ struct SceneNode {
     bool canRemove = false;
 };
 
-// The model knows node descriptions and capabilities, never SDK/measurement objects.
 class SceneTreeModel final : public QStandardItemModel {
 public:
     enum Role { Key = Qt::UserRole + 1, Kind, VolumeId, ObjectId, CanActivate, CanRemove };

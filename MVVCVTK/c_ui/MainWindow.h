@@ -94,6 +94,7 @@ private:
     void set3DMode(HostRenderMode mode,HostVisibilityParams visibility);
 	void setvolumeQuality(HostVolumeQuality quality);
     void setVisibility(HostVisibilityParams visibility);
+    void setrulerVisibility(HostVisibilityParams vis);
     void setIsoValue(double isoValue);
     void startBoxCrop();
     void startPlaneCrop();

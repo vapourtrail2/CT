@@ -125,6 +125,10 @@ bool VolumePublishBridge::AttachHost(const HostFeatureContext& context)
 bool VolumePublishBridge::DetachHost()
 {
     std::string error;
+    if (!RetireRegisteredVolumes(error)) {
+        std::cerr << "[VolumeRegister] detach blocked: " << error << std::endl;
+        return false;
+    }
     if (!ReleasePublications(true, error)) { 
         std::cerr << "[VolumePublish] detach blocked: " << error << std::endl;
         return false; 
@@ -136,6 +140,104 @@ bool VolumePublishBridge::DetachHost()
 
 bool VolumePublishBridge::OnHostTick()
 {
+    return true;
+}
+
+bool VolumePublishBridge::RegisterVolume(
+    const VtkImageGridSnapshot& archive,
+    const DataEntityId& scopeId, const DataRevisionRef& revision,
+    std::string& error)
+{
+    error.clear();
+    if (!data_ || !archive || !archive->data
+        || !GetDataEntityIdValid(scopeId) || !GetDataRevisionRefValid(revision)
+        || revision.generation != 1) {
+        error = "Volume registration requires an archive and a new revision.";
+        return false;
+    }
+
+    struct Receipt final : DataCommitReceipt {
+        bool committed = false;
+        void SetDataCommitted(const DataCommitResult& result) noexcept override {
+            committed = result.status != DataCommitStatus::Rejected;
+        }
+    } receipt;
+
+    try {
+        const auto payload = std::dynamic_pointer_cast<const ImageGrid3DPayload>(archive->data->payload);
+        if (!payload || !payload->GetValid()) {
+            error = "Archived image payload is unavailable.";
+            return false;
+        }
+
+        DataRevisionDraft output;
+        output.entityId = revision.entityId;
+        output.type = payload->GetDataType();
+        output.payload = payload; // 共享现有不可变体素，不再复制整份数据。
+        output.provenance = archive->data->provenance;
+        output.lifetimeScope = scopeId;
+        output.lifetimePolicy = DataLifetimePolicy::ExplicitRetirement;
+
+        DataTransaction transaction;
+        transaction.outputs.push_back(std::move(output));
+        registeredVolumes_.emplace_back(scopeId, revision);
+        const auto result = data_->SetDataCommit(std::move(transaction), &receipt);
+        if (result.status == DataCommitStatus::Rejected) {
+            error = "Volume registration rejected: " + result.message;
+            return false;
+        }
+        return true;
+    }
+    catch (const std::exception& e) {
+        if (receipt.committed) {
+            std::cerr << "Volume registered; notification failed: " << e.what() << '\n';
+            return true;
+        }
+        error = e.what();
+        return false;
+    }
+}
+
+bool VolumePublishBridge::RetireRegisteredVolumes(std::string& error)
+{
+    if (registeredVolumes_.empty()) return true;
+    if (!data_) { error = "Volume registration data port is unavailable."; return false; }
+
+    struct Receipt final : DataCommitReceipt {
+        bool committed = false;
+        void SetDataCommitted(const DataCommitResult&) noexcept override { committed = true; }
+    } receipt;
+
+    try {
+        DataTransaction transaction;
+        const auto binding = data_->GetDataBinding(data_->GetDataGraph(), primaryVolumeBinding);
+        for (const auto& item : registeredVolumes_) {
+            const auto state = data_->GetDataLifetime(item.first);
+            if (state.status != DataLifetimeStatus::Published) continue;
+            transaction.retireScopes.push_back({item.first, DataLifetimeStatus::Published,
+                state.ownedRevisions, true});
+            if (binding && binding->target == item.second) {
+                transaction.bindings.push_back({std::string(primaryVolumeBinding),
+                    binding->revision, true, binding->target, {}});
+            }
+        }
+        if (!transaction.retireScopes.empty()) {
+            const auto result = data_->SetDataCommit(std::move(transaction), &receipt);
+            if (result.status == DataCommitStatus::Rejected) {
+                error = result.message;
+                for (const auto& blocker : result.blockers) error += " [" + blocker.owner + "]";
+                return false;
+            }
+        }
+    }
+    catch (const std::exception& e) {
+        if (!receipt.committed) { error = e.what(); return false; }
+        std::cerr << "Volumes retired; notification failed: " << e.what() << '\n';
+    }
+
+    // SDK 身份已退役。共享体素仍归 VolumeRecord 所有，不在这里等待物理内存释放。
+    // Host 随后清理渲染资源；关闭体积记录时才释放业务层持有的内存。
+    registeredVolumes_.clear();
     return true;
 }
 

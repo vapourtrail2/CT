@@ -1,5 +1,6 @@
 #include "c_ui/context/SessionManager.h"
 #include "c_ui/context/VolumeHostBridge.h"
+#include "c_ui/context/VolumeManager.h"
 #include "measure/MainMeasurementFeature.h"
 #include <QByteArray>
 #include <QMetaObject>
@@ -13,6 +14,7 @@
 #include <memory>
 #include <QDebug>
 #include <QCoreApplication>
+#include <QFileDialog>
 #include <QSaveFile>
 #include <QUuid>
 #include <atomic>
@@ -27,55 +29,54 @@ struct SessionManager::WorkSignal {
     std::atomic<bool> isQueued{false};
 };
 
-namespace {
-std::pair<bool, QString> WriteGapCsv(const QString& path,
-    const std::shared_ptr<const GapResultReader>& reader,
-    const std::shared_ptr<std::atomic_bool>& cancelled)
+bool SessionManager::exportGapCsv_1(
+    const QString& outputPath,
+    QString* errorOut,
+    std::function<void(bool, QString)> onComplete)
 {
-    const auto getCancelled = [cancelled] { return cancelled->load(); };
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) return {false, file.errorString()};
-    const auto writeLine = [&file](const QStringList& cells) {
-        const auto bytes = (cells.join(',') + "\r\n").toUtf8();
-        return file.write(bytes) == bytes.size();
-    };
-    if (!writeLine({"id", "voxel_count", "volume_mm3", "parent_volume_mm3",
-        "intersection_volume_mm3", "equivalent_diameter_mm", "is_roi_partial",
-        "has_whole_object_geometry", "bounds_model_min_x_mm", "bounds_model_max_x_mm",
-        "bounds_model_min_y_mm", "bounds_model_max_y_mm", "bounds_model_min_z_mm", "bounds_model_max_z_mm", "boundary_status"}))
-        return {false, file.errorString()};
-    const auto metadata = reader->GetMetadata();
-    std::uint64_t offset = 0;
-    while (offset < metadata.objectCount) {
-        if (getCancelled()) return {false, QStringLiteral("CSV 导出已取消。")};
-        const auto page = reader->GetObjects(offset, 4096, getCancelled);
-        if (page.error != GapReadError::None || page.result != metadata.result
-            || page.total != metadata.objectCount || page.next <= offset
-            || page.next > page.total || page.next - offset != page.objects.size())
-            return {false, QStringLiteral("孔隙对象分页读取失败，错误码 %1。").arg(int(page.error))};
-        for (const auto& object : page.objects) {
-            if (getCancelled()) return {false, QStringLiteral("CSV 导出已取消。")};
-            QStringList cells{QString::number(object.id), QString::number(qulonglong(object.voxelCount))};
-            for (const auto value : {object.volumeMM3, object.parentVolumeMM3,
-                object.intersectionVolumeMM3, object.equivalentDiameterMM})
-                cells << QString::number(value, 'g', 17);
-            cells << QString::number(object.isRoiPartial ? 1 : 0)
-                  << QString::number(object.hasWholeObjectGeometry ? 1 : 0);
-            for (const auto value : object.boundsModel) cells << QString::number(value, 'g', 17);
-            switch (object.boundaryStatus) {
-            case GapBoundaryStatus::Interior: cells << QStringLiteral("Interior"); break;
-            case GapBoundaryStatus::BoundaryUncertain: cells << QStringLiteral("BoundaryUncertain"); break;
-            default: return {false, QStringLiteral("孔隙对象边界状态无法识别。")};
-            }
-            if (!writeLine(cells)) return {false, file.errorString()};
-        }
-        offset = page.next;
+    //if (!gapFeature_) {
+    //    setError(
+    //        errorOut,
+    //        QStringLiteral("孔隙分析功能尚未初始化。"));
+    //    return false;
+    //}
+
+    const GapHostState state = gapFeature_->GetState();
+    //if (state.analysisState != GapAnalysisState::Succeeded) {
+    //    setError(
+    //        errorOut,
+    //        QStringLiteral("请等待孔隙分析成功后再导出。"));
+    //    return false;
+    //}
+
+    const QString path = outputPath.trimmed();
+    //if (path.isEmpty()) {
+    //    setError(
+    //        errorOut,
+    //        QStringLiteral("CSV 保存路径为空。"));
+    //    return false;
+    //}
+
+
+    //GapHostRequest request;
+    ////request.action = GapHostAction::Evaluate;
+    std::string path_1 = path.toUtf8().toStdString();
+
+    //if (!gapFeature_->SendRequest(std::move(request))) {
+    //    setError(
+    //        errorOut,
+    //        QStringLiteral("CSV 导出失败，请检查分析状态和保存路径。"));
+    //    return false;
+    //}
+
+    gapcsv->Export(*gap.get(), path_1);
+    if (onComplete) {
+        onComplete(true, QString());
     }
-    if (getCancelled()) return {false, QStringLiteral("CSV 导出已取消。")};
-    if (!file.commit()) return {false, file.errorString()};
-    return {true, QStringLiteral("CSV 导出完成，共 %1 条对象记录。").arg(qulonglong(offset))};
+
+    return true;
 }
-}
+
 
 void setError(QString* err,QString message) {
     if(err)
@@ -212,6 +213,7 @@ bool SessionManager::resetHost(QString* errorOut)
     newHost->BuildSession();
 
     hostSession_ = std::move(newHost);
+    ++sdkHostGeneration_;
     if (!resetCropFeature(errorOut)) {
         (void)StopHost();
         return false;
@@ -243,23 +245,10 @@ bool SessionManager::StopHost(QString* errorOut)
                 if (view.isAvailable) draw.viewIds.push_back(view.id);
             if (!draw.viewIds.empty()) (void)hostSession_->SendRender(draw);
             };
-        if (gapFeature_) {
-            if (!hostSession_->DetachFeature(*gapFeature_)) {
-                pumpClosingViews();
-                setError(errorOut, QStringLiteral("正在退出孔隙业务，请稍候。"));
-                return false;
-            }
-            gapFeature_.reset();
-            isGapRestoreCleanupPending_ = false;
-        }
-        if (cropFeature_) {
-            if (!hostSession_->DetachFeature(*cropFeature_)) {
-                pumpClosingViews();
-                setError(errorOut, QStringLiteral("正在关闭裁切工具，请稍候。"));
-
-                return false;
-            }
-            cropFeature_.reset();
+        if (!unbindMeasurements()) {
+            pumpClosingViews();
+            setError(errorOut, QStringLiteral("正在关闭测量工具，请稍候。"));
+            return false;
         }
     }
     if (!hostSession_->Stop()) {
@@ -276,6 +265,7 @@ bool SessionManager::StopHost(QString* errorOut)
     isGapRestoreCleanupPending_ = false;
     cropFeature_.reset();
     volumePublishBridge_.reset();
+    isVolumeCropCleanupPending_ = false;
     hostSession_.reset();
     clearCropHistory();
     return true;
@@ -370,13 +360,19 @@ bool SessionManager::resetGapFeature(QString* errorOut)
     config.keys.exit.keySym = "Escape";
 
     auto feature = std::make_shared<GapHostFeature>(std::move(config));
-    if (!hostSession_->AttachFeature(feature)) {
+    gap = feature;
+	const bool attached = hostSession_->AttachFeature(feature);
+    if (!attached) {
         setError(
             errorOut,
             QStringLiteral("Failed to attach Core gap analysis feature."));
         return false;
     }
-
+    else
+    {
+        gapcsv = std::make_shared<GapCsvExporter>();
+        hostSession_->AttachFeature(gapcsv);
+    }
     gapFeature_ = std::move(feature);
     return true;
 }
@@ -484,7 +480,7 @@ bool SessionManager::sendRequest(HostRequest&& request, HostResultCallback onCom
 
 bool SessionManager::sendCropAction(CropHostRequest request)
 {
-    return !isClosing_ && state_ == State::Ready
+    return !isClosing_ && !isVolumeCropCleanupPending_ && state_ == State::Ready
         && cropFeature_
         && !cropBuildPending_
         && cropFeature_->SendRequest(std::move(request));
@@ -700,12 +696,13 @@ bool SessionManager::exitCrop()
 CropTreeState SessionManager::getCropTreeState() const
 {
     CropTreeState tree;
+    tree.isBuilding = isVolumeCropCleanupPending_;
     if (!cropFeature_) return tree;
     const auto state = cropFeature_->GetState();
     auto history = cropFeature_->GetHistory();
     const auto input = hostSession_ ? hostSession_->GetImageDescriptor() : std::optional<ImageDescriptor>{};
     tree.isCropping = state.isActive;
-    tree.isBuilding = cropBuildPending_ || state.isPublishing || state.history.pendingRequestCount || state.history.isDragging;
+    tree.isBuilding = tree.isBuilding || cropBuildPending_ || state.isPublishing || state.history.pendingRequestCount || state.history.isDragging;
     const bool isSourceDisplayed = input && input->dataRevision == history.sourceRevision;
     tree.canApply = !tree.isBuilding && isSourceDisplayed && history.documentId
         && history.appliedHead != history.rootNodeId && history.renderedHead == history.appliedHead;
@@ -810,10 +807,9 @@ bool SessionManager::exportGapCsv(const QString& outputPath,
         return false;
     }
     auto cancelled = std::make_shared<std::atomic_bool>(false);
-    try {
-        gapExport_ = std::async(std::launch::async, [reader, cancelled, outputPath] {
-            return WriteGapCsv(outputPath, reader, cancelled);
-        });
+    try { 
+        exportGapCsv_1(outputPath, errorOut,onComplete);
+       
     } catch (const std::exception& error) {
         setError(errorOut, QString::fromUtf8(error.what()));
         return false;
@@ -850,6 +846,10 @@ GapHostState SessionManager::getGapState() const
 
 void SessionManager::syncCropHistory()
 {
+    if (isVolumeCropCleanupPending_) {
+        if (!hostSession_ || isClosing_ || hostSession_->GetStopState() != HostStopState::Running) return;
+        if (!finishVolumeActivation()) return;
+    }
     if (!cropFeature_) return;
     const auto history = cropFeature_->GetState().history;
     if (cropRevision_ != history.stateRevision || cropRenderedHead_ != history.renderedHead) {
@@ -894,6 +894,149 @@ VtkImageGridSnapshot SessionManager::capturedVolumeSnapshot(QString* err)
     }
 
     return captured;
+}
+
+bool SessionManager::ensureVolumeRegistered(VolumeRecord& volume, QString* errorOut)
+{
+    if (errorOut) errorOut->clear();
+    if (QThread::currentThread() != thread()) {
+        setError(errorOut, QStringLiteral("体积登记必须在主线程执行。"));
+        return false;
+    }
+    if (!hostSession_ || isClosing_ || state_ != State::Ready
+        || hostSession_->GetStopState() != HostStopState::Running
+        || !volume.image || !volume.image->data) {
+        setError(errorOut, QStringLiteral("会话或体积尚未就绪，无法登记。"));
+        return false;
+    }
+
+    if (!volumePublishBridge_) {
+        auto bridge = std::make_shared<VolumePublishBridge>();
+        if (!hostSession_->AttachFeature(bridge)) {
+            setError(errorOut, QStringLiteral("无法接入体积登记功能。"));
+            return false;
+        }
+        volumePublishBridge_ = std::move(bridge);
+    }
+
+    if (volume.sdkHostGeneration == sdkHostGeneration_
+        && GetDataRevisionRefValid(volume.sdkSwitch)) {
+        const auto lifetime = volumePublishBridge_->GetPublicationLifetime(volume.sdkNeedtobereleased);
+        if (lifetime.status == DataLifetimeStatus::Published) return true;
+        setError(errorOut, QStringLiteral("体积登记已退役或失效，无法继续复用。"));
+        return false;
+    }
+
+    const auto scope = volumePublishBridge_->CreateDataEntityId();
+    const DataRevisionRef revision{volumePublishBridge_->CreateDataEntityId(), 1};
+    std::string error;
+    if (!volumePublishBridge_->RegisterVolume(volume.image, scope, revision, error)) {
+        setError(errorOut, QString::fromStdString(error));
+        return false;
+    }
+
+    volume.sdkSwitch = revision;
+    volume.sdkNeedtobereleased = scope;
+    volume.sdkHostGeneration = sdkHostGeneration_;
+    return true;
+}
+
+bool SessionManager::prepareVolumeActivation(VolumeRecord& volume, DataBindingRevision& binding,
+    QString* errorOut, bool* isPending)
+{
+    binding = 0;
+    if (errorOut) errorOut->clear();
+    if (isPending) *isPending = false;
+    if (QThread::currentThread() != thread() || !hostSession_ || isClosing_
+        || state_ != State::Ready || hostSession_->GetStopState() != HostStopState::Running) {
+        setError(errorOut, QStringLiteral("会话尚未就绪，无法切换体积。"));
+        return false;
+    }
+    if (cropBuildPending_ || isVolumeCropCleanupPending_) {
+        setError(errorOut, QStringLiteral("裁切仍在处理中，请稍后切换体积。"));
+        return false;
+    }
+
+    if (getIsGapExporting()) {
+        setError(errorOut, QStringLiteral("孔隙 CSV 正在导出，请等待导出完成。"));
+        return false;
+    }
+
+    if (gapFeature_) {
+        const auto gap = gapFeature_->GetState();
+
+        if (gap.analysisState == GapAnalysisState::Running) {
+            setError(errorOut, QStringLiteral("孔隙分析正在运行，请等待完成。"));
+            return false;
+        }
+
+        if (gap.isExitPending) {
+            if (isPending) *isPending = true;
+            setError(errorOut, QStringLiteral("正在退出孔隙分析，请稍候。"));
+            SendUpdates();
+            SendRender();
+            return false;
+        }
+
+        if (gap.isViewActive) {
+            setError(errorOut, QStringLiteral("请先点击“退出孔隙”，再切换体积。"));
+            return false;
+        }
+
+        if (!hostSession_->DetachFeature(*gapFeature_)) {
+            if (isPending) *isPending = true;
+            setError(errorOut, QStringLiteral("正在释放旧体积的孔隙结果，请稍候。"));
+            SendUpdates();
+            SendRender();
+            return false;
+        }
+
+        gapFeature_.reset();
+        isGapRestoreCleanupPending_ = false;
+    }
+    if (!unbindMeasurements() || (cropFeature_ && cropFeature_->GetState().isPublishing)) {
+        if (isPending) *isPending = true;
+        setError(errorOut, QStringLiteral("正在结束当前交互，请稍候。"));
+        SendUpdates(); SendRender();
+        return false;
+    }
+    if (cropFeature_ && cropFeature_->GetState().isActive) {
+        CropHostRequest exit;
+        exit.action = CropHostAction::Exit;
+        if (!cropFeature_->SendRequest(std::move(exit))) {
+            if (isPending) *isPending = true;
+            setError(errorOut, QStringLiteral("正在退出裁切编辑，请稍候。"));
+            SendUpdates(); SendRender();
+            return false;
+        }
+    }
+    if (!ensureVolumeRegistered(volume, errorOut)) return false;
+    const auto current = hostSession_->GetImageDescriptor();
+    if (!current) {
+        setError(errorOut, QStringLiteral("无法读取当前体积绑定。"));
+        return false;
+    }
+    binding = current->bindingRevision;
+    return true;
+}
+
+bool SessionManager::finishVolumeActivation(QString* errorOut)
+{
+    if (errorOut) errorOut->clear();
+    if (!hostSession_ || isClosing_ || hostSession_->GetStopState() != HostStopState::Running) {
+        setError(errorOut, QStringLiteral("会话正在停止，无法恢复体积工具。"));
+        return false;
+    }
+    isVolumeCropCleanupPending_ = true;
+    if (!resetCropFeature(errorOut)) {
+        cropStateTimer_.start();
+        return false;
+    }
+    isVolumeCropCleanupPending_ = false;
+    setIsoState();
+    emit cropHistoryChanged();
+    emit volumeActivationToolsReady();
+    return true;
 }
 
 VtkImageGridSnapshot SessionManager::publishVolumeSnapshot(//保存的A/B交给SDK
@@ -1322,6 +1465,7 @@ bool SessionManager::SetCropWidget(CropHostAction shape)
 
 bool SessionManager::StartCrop(CropHostAction shape)
 {
+    if (isVolumeCropCleanupPending_) return false;
     if (!unbindMeasurements()) return false;
     if (state_ != State::Ready || isClosing_ || !cropFeature_ || cropBuildPending_) return false;
     const auto input = hostSession_->GetImageDescriptor();

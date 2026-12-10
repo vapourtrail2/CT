@@ -13,8 +13,6 @@ struct MeasureHostData final {
     std::array<double, 16> modelToWorld{};
 };
 
-// 测量模块只在此边界读取 SDK SPI，并立即复制稳定矩阵值；
-// 弹窗后续不保留 Host 端口或 View identity。
 class MeasureHostBridge final : public HostFeature {
 public:
     explicit MeasureHostBridge(HostViewTarget sourceView);

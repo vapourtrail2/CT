@@ -434,9 +434,7 @@ void OnlineReconstructionDialog::toggleAdvanced(bool expanded) {
         resize(preservedWidth, std::max(height(), sizeHint().height()));
     } else if (collapsedHeight_ > 0) {
         const int targetHeight = collapsedHeight_;
-        // QToolButton and the form layout both post geometry updates while the
-        // toggled signal is being handled. Restore the window after those
-        // updates, otherwise their final size hint can grow it again.
+    
         QTimer::singleShot(0, this, [this, preservedWidth, targetHeight]() {
             resize(preservedWidth, targetHeight);
         });
@@ -505,6 +503,7 @@ void OnlineReconstructionDialog::onSucceeded(ReconstructionResultPtr result) {
     appendLog(tr("重建成功：%1 个体素已返回主界面，总耗时 %2 ms。")
                   .arg(voxels)
                   .arg(result ? result->elapsedMs : 0));
+    closeWhenFinished_ = true;
     emit reconstructionCompleted(std::move(result));
 }
 

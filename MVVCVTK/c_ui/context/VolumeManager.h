@@ -5,7 +5,10 @@
 #include <memory>
 #include <array>
 #include <optional>
+#include <cstdint>
 #include "MVVCVTK/API/Host/Types/HostValueTypes.h"
+
+using DataSwitchRef = DataRevisionRef;
 
 namespace measure { class MeasurementSession; }
 
@@ -18,6 +21,9 @@ struct VolumeRecord
     std::shared_ptr<measure::MeasurementSession> measurements;
     std::array<std::optional<HostWindowLevelParams>, 3> windowLevels;
     std::optional<std::array<double, 3>> cursorWorld;
+    DataSwitchRef sdkSwitch{};
+    DataEntityId sdkNeedtobereleased{};
+    std::uint64_t sdkHostGeneration = 0;//SDK重建后识别旧会话的标识
 };
 
 class VolumeManager {

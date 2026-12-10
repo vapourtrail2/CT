@@ -494,6 +494,13 @@ void CTViewer::connectAppSignals()
     auto& sessionManager =
         context_.getSessionManager();
 
+    connect(&sessionManager, &SessionManager::volumeActivationToolsReady, this, [this] {
+        if (isClosing_ || !context_.hasData() || context_.getVolumeManager().getActiveVolumeid() == 0) return;
+        restoreActiveVolumeViewState();
+        bindMeasurements();
+        workspacePage_->getViewportGather()->requestRefresh();
+    });
+
     connect(
         &sessionManager,
         &SessionManager::sessionChanged,
@@ -1457,130 +1464,124 @@ void CTViewer::activateVolume(int volumeId)
     if (context_.getSessionManager().getCropTreeState().isBuilding) return;
     closeMeasurementTools();
     saveActiveVolumeViewState();
-    const auto archive = volumes.getVolume(volumeId).image;
     const QString name = volumes.getVolume(volumeId).name;
-    volumes.setActiveVolumeid(0);
-    updateSceneTree();
     volumeActivationBusy_ = true;
     setEnabled(false);
-    auto expectedRevision = std::make_shared<DataRevisionRef>();
-    auto expectedBinding = std::make_shared<DataBindingRevision>(0);
-    auto attempts = std::make_shared<int>(0);
-    auto activationResult = std::make_shared<std::optional<HostResult>>();
-    auto activationCompletedAt = std::make_shared<qint64>(-1);
-    auto renderTargets = std::make_shared<std::map<std::string, std::uint64_t>>();
-    auto deadline = std::make_shared<QElapsedTimer>();
-    deadline->start();
+
+    struct ActivationState {
+        DataRevisionRef revision;
+        DataBindingRevision binding = 0;
+        bool submitted = false;
+        bool committed = false;
+        std::optional<HostResult> result;
+        std::map<std::string, std::uint64_t> renderTargets;
+        QElapsedTimer elapsed;
+    };
+    auto activation = std::make_shared<ActivationState>();
+    activation->elapsed.start();
     auto* timer = new QTimer(this);
     timer->setInterval(50);
-    connect(timer, &QTimer::timeout, this,
-        [this, timer, attempts, expectedRevision, expectedBinding, activationResult, activationCompletedAt, renderTargets, deadline, archive, name, volumeId]() {
-            if (isClosing_) { timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; return; }
-            QString report;
-            auto& session = context_.getSessionManager();
-            // 沿用 CT 加载清理的 30 秒绝对保护；异步准备不再当成 60 次绘制核验。
-            const bool preparationTimedOut = activationResult->has_value()
-                ? *activationCompletedAt >= 30000 : deadline->elapsed() >= 30000;
-            if (preparationTimedOut) {
-                timer->stop(); timer->deleteLater();
-                volumeActivationBusy_ = false; setEnabled(true);
-                // 停止旧 Host 的准备任务；失败时 resetHost 保留可重试的旧 Host/账本。
-                session.clearSession();
-                QMessageBox::warning(this, QStringLiteral("视图同步未通过"),
-                    session.getState() == SessionManager::State::Empty
-                    ? QStringLiteral("显示激活超时，SDK 工作已取消，请重新加载后重试。")
-                    : QStringLiteral("显示激活超时，SDK 停止仍未完成；已保留清理责任，请关闭后重试。"));
+    connect(timer, &QTimer::timeout, this, [this, timer, activation, name, volumeId] {
+        if (isClosing_) { timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; return; }
+        auto& session = context_.getSessionManager();
+        const auto finish = [this, timer](const QString& message, bool restoreMeasurements) {
+            timer->stop();
+            timer->deleteLater();
+            volumeActivationBusy_ = false;
+            setEnabled(true);
+            if (restoreMeasurements) bindMeasurements();
+            workspacePage_->getViewportGather()->requestRefresh();
+            if (!message.isEmpty()) QMessageBox::warning(this, QStringLiteral("体积切换未完成"), message);
+        };
+        QString report;
+        if (!activation->submitted) {
+            if (activation->elapsed.elapsed() >= 30000) {
+                finish(QStringLiteral("等待当前交互结束超时，已保留当前体积。"), true);
                 return;
             }
-            if (!*expectedBinding) {
-                ++(*attempts);
-                bool isPending = false;
-                const auto published = session.publishVolumeSnapshot(archive, &report, &isPending);
-                if (!published && isPending && *attempts < 60) return;
-                if (!published) {
-                    timer->stop(); timer->deleteLater();
-                    volumeActivationBusy_ = false; setEnabled(true);
-                    if (isPending) session.failVolumeActivation(report);
-                    QMessageBox::warning(this, QStringLiteral("体积发布未完成"), report);
-                    return;
-                }
-                qDebug() << "[VolumePublish] data published" << name
-                    << "archiveVersion=" << archive->binding->revision
-                    << "publishedVersion=" << published->binding->revision
-                    << "hasMask=" << (published->validityMask != nullptr);
-                *expectedRevision = published->data->self;
-                // 完整显示组激活使用当前 binding 的 CAS，并在提交时推进一次版本。
-                const auto binding = published->binding->revision;
-                if (binding == std::numeric_limits<DataBindingRevision>::max()) {
-                    timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; setEnabled(true);
-                    QMessageBox::warning(this, QStringLiteral("体积发布未完成"), QStringLiteral("数据绑定版本已耗尽。"));
-                    return;
-                }
-                *expectedBinding = binding + 1;
-                *attempts = 0;
-                HostLoadActivationRequest activate;
-                activate.dataRevision = *expectedRevision;
-                activate.expectedBindingRevision = binding;
-                QPointer<CTViewer> self(this);
-                QPointer<QTimer> pendingTimer(timer);
-                // 同步返回仅表示接纳，拒绝不回调；接纳后在 owner 线程恰好完成一次，
-                // 可能在 sendRequest 返回前执行。只查询已提交场景并冻结目标 epoch，
-                // 不发送请求/绘制，不持有 VTK 租约。
-                const bool accepted = session.sendRequest(std::move(activate),
-                    [self, pendingTimer, activationResult, activationCompletedAt, deadline, renderTargets, expectedRevision, expectedBinding](HostResult result) {
-                        if (!self || self->isClosing_ || !pendingTimer || !pendingTimer->isActive()) return;
-                        *activationCompletedAt = deadline->elapsed();
-                        if (result.isSucceeded) {
-                            QString report;
-                            (void)self->context_.getSessionManager().areRenderViewsSynchronized(
-                                *expectedRevision, *expectedBinding, *renderTargets, &report);
-                            if (renderTargets->size() != 4) {
-                                result.isSucceeded = false;
-                                result.message = report.toStdString();
-                            }
+            auto& record = context_.getVolumeManager().getVolume(volumeId);
+            DataBindingRevision binding = 0;
+            bool isPending = false;
+            if (!session.prepareVolumeActivation(record, binding, &report, &isPending)) {
+                if (isPending) return;
+                finish(report, true);
+                return;
+            }
+            if (binding == std::numeric_limits<DataBindingRevision>::max()) {
+                finish(QStringLiteral("数据绑定版本已耗尽。"), true);
+                return;
+            }
+            activation->revision = record.sdkSwitch;
+            activation->binding = binding + 1;
+            activation->submitted = true;
+            HostLoadActivationRequest request;
+            request.dataRevision = activation->revision;
+            request.expectedBindingRevision = binding;
+            QPointer<CTViewer> self(this);
+            QPointer<QTimer> pendingTimer(timer);
+            const bool accepted = session.sendRequest(std::move(request),
+                [self, pendingTimer, activation](HostResult result) {
+                    if (!self || self->isClosing_ || !pendingTimer || !pendingTimer->isActive()) return;
+                    activation->committed = result.isSucceeded;
+                    if (result.isSucceeded) {
+                        QString detail;
+                        (void)self->context_.getSessionManager().areRenderViewsSynchronized(
+                            activation->revision, activation->binding, activation->renderTargets, &detail);
+                        if (activation->renderTargets.size() != 4) {
+                            result.isSucceeded = false;
+                            result.message = detail.toStdString();
                         }
-                        *activationResult = std::move(result);
-                    });
-                if (!self || self->isClosing_) return;
-                if (!accepted) {
-                    timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; setEnabled(true);
-                    QMessageBox::warning(this, QStringLiteral("显示激活未接纳"), QStringLiteral("数据已发布，SDK 显示激活请求被拒绝；保留资源以便退出或重试。"));
-                    return;
-                }
-                workspacePage_->getViewportGather()->requestRefresh();
+                    }
+                    activation->result = std::move(result);
+                });
+            if (!self || self->isClosing_) return;
+            if (!accepted) {
+                finish(QStringLiteral("SDK 未接纳体积激活请求，已保留当前体积。"), true);
                 return;
             }
-            if (!activationResult->has_value()) return;
-            if (!activationResult->value().isSucceeded) {
-                timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; setEnabled(true);
-                QMessageBox::warning(this, QStringLiteral("显示激活未完成"),
-                    QStringLiteral("数据已发布，显示激活失败或取消：%1").arg(QString::fromStdString(activationResult->value().message)));
-                return;
-            }
-            ++(*attempts);
-            const bool synchronized = session.areRenderViewsSynchronized(
-                *expectedRevision, *expectedBinding, *renderTargets, &report);
-            if (!synchronized && *attempts < 60) return;
-            timer->stop(); timer->deleteLater();
-            volumeActivationBusy_ = false; setEnabled(true);
-            if (synchronized) {
-                context_.getVolumeManager().setActiveVolumeid(volumeId);
+            workspacePage_->getViewportGather()->requestRefresh();
+            return;
+        }
+
+        if (!activation->result) {
+            if (activation->elapsed.elapsed() < 30000) return;
+            session.clearSession();
+            finish(session.getState() == SessionManager::State::Empty
+                ? QStringLiteral("体积激活超时，SDK 请求已取消，请重新加载。")
+                : QStringLiteral("体积激活超时，SDK 仍在停止，请关闭后重试。"), false);
+            return;
+        }
+        if (!activation->result->isSucceeded) {
+            if (activation->committed) {
+                context_.getVolumeManager().setActiveVolumeid(0);
                 updateSceneTree();
-                restoreActiveVolumeViewState();
-                bindMeasurements();
-                qDebug() << "[VolumePublish] four views synchronized" << name << report;
-                statusBar()->showMessage(
-                    QStringLiteral("已发布 %1，四视图版本一致；请继续检查图像和 mask。")
-                    .arg(name), 5000);
             }
-            else {
-                const QString reason = QStringLiteral(
-                    "等待四视图同步超时，期望绑定版本 %1；实际：%2。请重新加载后测试。")
-                    .arg(static_cast<qulonglong>(*expectedBinding)).arg(report);
-                session.failVolumeActivation(reason);
-                QMessageBox::warning(this, QStringLiteral("视图同步未通过"), reason);
-            }
-        });
+            finish(activation->result->message.empty()
+                ? QStringLiteral("SDK 未能完成体积激活，已保留现有数据。")
+                : QString::fromStdString(activation->result->message), !activation->committed);
+            return;
+        }
+
+        const bool synchronized = session.areRenderViewsSynchronized(
+            activation->revision, activation->binding, activation->renderTargets, &report);
+        if (!synchronized && activation->elapsed.elapsed() < 30000) return;
+        timer->stop();
+        timer->deleteLater();
+        volumeActivationBusy_ = false;
+        setEnabled(true);
+        context_.getVolumeManager().setActiveVolumeid(volumeId);
+        updateSceneTree();
+        QString cleanup;
+        const bool toolsReady = session.finishVolumeActivation(&cleanup);
+        qDebug() << "[VolumeSwitch] activated" << name << "binding=" << activation->binding << report;
+        statusBar()->showMessage(toolsReady
+            ? QStringLiteral("已切换到 %1").arg(name)
+            : QStringLiteral("已切换到 %1，正在清理旧裁切工具。").arg(name), 5000);
+        if (!synchronized) {
+            QMessageBox::warning(this, QStringLiteral("画面仍在更新"),
+                QStringLiteral("体积选择已切换，部分画面尚未完成绘制。%1").arg(report));
+        }
+    });
     timer->start();
 }
 

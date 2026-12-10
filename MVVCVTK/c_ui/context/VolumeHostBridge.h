@@ -29,7 +29,12 @@ public:
     bool DetachHost() override;
     bool OnHostTick() override;
 
-    // 返回发布快照。这里只验证数据发布，不代表四视图已同步。
+    // 只登记已有内存体积，不修改当前显示绑定。
+    bool RegisterVolume(
+        const VtkImageGridSnapshot& archive,
+        const DataEntityId& scopeId, const DataRevisionRef& revision,
+        std::string& error);
+
     VtkImageGridSnapshot Publish(
         const VtkImageGridSnapshot& archive,
         const DataEntityId& scopeId, const DataRevisionRef& revision,
@@ -44,7 +49,9 @@ public:
     bool RequestViewRenders();
 
 private:
+    bool RetireRegisteredVolumes(std::string& error);
     std::shared_ptr<TrustedDataPort> data_;
     std::shared_ptr<FeatureViewDirectory> views_;
     std::vector<std::pair<DataEntityId, DataRevisionRef>> publications_;
+    std::vector<std::pair<DataEntityId, DataRevisionRef>> registeredVolumes_;
 };

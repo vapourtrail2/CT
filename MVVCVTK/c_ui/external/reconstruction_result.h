@@ -8,10 +8,6 @@
 #include <vector>
 
 namespace fdkui {
-
-// The buffer is float32 in ZYX order: X is the fastest-changing index.
-// Shared ownership lets the dialog close without invalidating data held by the
-// visualization layer and avoids copying large reconstruction volumes.
 struct ReconstructionResult {
     quint32 sizeX{};
     quint32 sizeY{};

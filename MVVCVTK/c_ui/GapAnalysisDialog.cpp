@@ -255,13 +255,7 @@ void GapAnalysisDialog::initializeFromCurrentView()
 
     const auto state = sessionManager_.getRenderViewState(target);
     if (!state) return;
-    const auto background = (state->background.r + state->background.g + state->background.b) / 3.0;
-    const auto material = state->material.ambient;
-    if (std::isfinite(background)&& std::isfinite(material))
-    {
-        backgroundMeanSpin_->setValue(background);
-        materialMeanSpin_->setValue(material);
-    }
+
     if (std::isfinite(state->isoThreshold)) {
         absoluteIsoSpin_->setValue(state->isoThreshold);
     }

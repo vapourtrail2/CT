@@ -1,6 +1,6 @@
 #pragma once
 #include <map>
-
+#include "MVVCVTK/API/Features/GapAnalysis/Host/GapCsvExporter.h"
 #include "MVVCVTK/API/Features/GapAnalysis/Host/GapHostFeature.h"
 #include "MVVCVTK/API/Features/OrthogonalCrop/Host/CropHostFeature.h"
 #include "MVVCVTK/SPI/Host/TrustedDataPort.h"
@@ -23,8 +23,10 @@
 #include <future>
 
 struct HostRequest;
+struct VolumeRecord;
 class VtkAppHostSession;
 class VolumePublishBridge;
+class GapCsvExporter;
 namespace measure { class MainMeasurementFeature; class MeasurementSession; }
 
 struct CropTreeItem final
@@ -73,6 +75,9 @@ public:
         return sourcePath_;
     }
     VtkImageGridSnapshot capturedVolumeSnapshot(QString* err = nullptr);
+    bool ensureVolumeRegistered(VolumeRecord& volume, QString* errorOut = nullptr);
+    bool prepareVolumeActivation(VolumeRecord& volume, DataBindingRevision& binding, QString* errorOut = nullptr, bool* isPending = nullptr);
+    bool finishVolumeActivation(QString* errorOut = nullptr);
     //publish
     VtkImageGridSnapshot publishVolumeSnapshot(
         const VtkImageGridSnapshot& archive,
@@ -97,6 +102,10 @@ public:
     void SendUpdates();
     void SendRender();
     void RequestRender();
+    bool exportGapCsv_1(
+        const QString& outputPath,
+        QString* errorOut = nullptr,
+        std::function<void(bool, QString)> onComplete = nullptr);
     bool openData(const QString& path,
         const std::array<int,3>& dims,
         const std::array<float, 3>& spacing,
@@ -148,6 +157,7 @@ signals:
     void isoStateCleared();
     void cropHistoryChanged();
     void cropBuildFinished(bool isSuccess, QString message);
+    void volumeActivationToolsReady();
     void hostError(QString message);
 
 private:
@@ -176,6 +186,8 @@ private:
     void setState(State state);
 
 private:
+    std::shared_ptr<GapCsvExporter> gapcsv;
+    std::shared_ptr<GapHostFeature> gap;
     HostSessionConfig config_;
     bool hasConfig_ = false;
     std::unique_ptr<VtkAppHostSession> hostSession_;
@@ -183,9 +195,11 @@ private:
     std::shared_ptr<GapHostFeature> gapFeature_;
     State state_ = State::Empty;
     std::uint64_t requestGeneration_ = 0;
+    std::uint64_t sdkHostGeneration_ = 0;
     QString sourcePath_;
     QString pendingSourcePath_;
     bool cropBuildPending_ = false;
+    bool isVolumeCropCleanupPending_ = false;
     bool isGapRestoreCleanupPending_ = false;
     QTimer cropStateTimer_;
     struct WorkSignal;

@@ -1357,6 +1357,21 @@ void SessionManager::setIsoState()
         scalarMax);
 }
 
+void SessionManager::setOpacityState()
+{
+    HostViewTarget target;
+    target.isViewRoleUsed = true;
+    target.viewRole = HostRenderViewRole::Primary3D;
+
+    const auto state = getRenderViewState(target);
+    if (!state) {
+        emit opacityStateCleared();
+        return;
+    }
+
+    emit opacityValueRequested(state->material.opacity);
+}
+
 void SessionManager::setState(State state)
 {
     if (state_ == state) {

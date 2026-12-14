@@ -30,14 +30,8 @@ void WorkspacePage::buildUi() {
 
     renderPanel_ = new RenderPanel(rightSplit_);  
     renderPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    renderPanel_->setMaximumHeight(170);//固定宽高 如何自动根据控件大小缩放 
+    renderPanel_->setMaximumHeight(190);//固定宽高 如何自动根据控件大小缩放 4k 2k分辨率问题
     rightSplit_->addWidget(renderPanel_);
-
-    /*connect(
-        viewportGather_,
-        &ViewportGather::windowLevelStateChanged,
-        renderPanel_,
-        &RenderPanel::setWindowLevelState);*/
 
     sceneTreePanel_ = new SceneTreePanel(rightSplit_);
     rightSplit_->addWidget(sceneTreePanel_);//也是固定宽高
@@ -81,9 +75,4 @@ void WorkspacePage::setDataState(
     const QString& sourcePath)
 {
     sceneTreePanel_->setDataState(hasData,sourcePath);
-    /*renderPanel_->setDataState(hasData);
-
-    if (!hasData) {
-        viewportGather_->resetWindowLevelState();
-    }*/
 }

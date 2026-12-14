@@ -94,13 +94,12 @@ private:
     void set3DMode(HostRenderMode mode,HostVisibilityParams visibility);
 	void setvolumeQuality(HostVolumeQuality quality);
     void setVisibility(HostVisibilityParams visibility);
-    //void setrulerVisibility(HostVisibilityParams vis);
     void setIsoValue(double isoValue);
+    void setOpacityValue(double opValue);
     void startBoxCrop();
     void startPlaneCrop();
     void updateCropTree();
     void handleCropBuildFinished(bool isSuccess, QString message);
-   /* void setWindowLevel(HostWindowLevelParams windowLevel);*/
     void activateVolume(int volumeId);
     void updateSceneTree();
     void saveActiveVolumeViewState();

@@ -14,49 +14,37 @@ class RenderPanel : public QWidget
 public:
     explicit RenderPanel(QWidget* parent = nullptr);
     ~RenderPanel() override;
-
     void setIsoValue(double isovalue, double scalarMin, double scalarMax);
-
+    void setOpacityValue(double opacity);
 	void clearIsoValue();
-   /*void setDataState(bool hasData);
-   /* void setWindowLevelState(
-        double windowWidth,
-        double windowCenter,
-        double scalarMin,
-        double scalarMax);*/
-
+  
 signals:
     void primary3DModeRequested(HostRenderMode mode,HostVisibilityParams visibility);
     void visibilityRequested(HostVisibilityParams visibility);
-    //void rulerVisibilityRequested(HostVisibilityParams vis);
     void isoValueRequested(double value);
-	void volumeQualityRequested(HostVolumeQuality quality);
-   /* void windowLevelRequested(HostWindowLevelParams windowLevel);*/
+    void volumeQualityRequested(HostVolumeQuality quality);
+    void opacityValueRequested(double value);
 
 private:
     void setConnect();
-   /* void requestWindowLevelUpdate();*/
+
 private:
     QLabel* isoValueLabel_ = nullptr;
-    QLabel* windowWidthLabel_ = nullptr;
-    QLabel* windowCenterLabel_ = nullptr;
-
+    QLabel* opacityValueLabel_ = nullptr;
     QSlider* isoSlider_ = nullptr;
-    QSlider* windowWidthSlider_ = nullptr;
-    QSlider* windowCenterSlider_ = nullptr;
-
+    QSlider* opacitySlider_ = nullptr;
     QComboBox* renderMode_ = nullptr;
     QComboBox* volumeQuality_ = nullptr;
-
     QCheckBox* mprPlanesToggle_ = nullptr;
     QCheckBox* crosshairToggle_ = nullptr;
-    //QCheckBox* rulerAxesToggle_ = nullptr;
 
 private:
     double isoValue_ = 0.0;
     double scalarMin_ = 0.0;
     double scalarMax_ = 0.0;
     bool hasIsoState_ = false;
+	double opacityValue_ = 0.0;
+
  /*   double windowWidth_ = 400.0;
     double windowCenter_ = 40.0;
     double windowWidthMin_ = 0.01;

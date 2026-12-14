@@ -155,6 +155,8 @@ signals:
         double scalarMin,
         double scalarMax);
     void isoStateCleared();
+	void opacityValueRequested(double opacity);
+	void opacityStateCleared();
     void cropHistoryChanged();
     void cropBuildFinished(bool isSuccess, QString message);
     void volumeActivationToolsReady();
@@ -183,6 +185,7 @@ private:
     void finishGapExport();
     std::shared_ptr<const GapResultReader> getGapResultReader() const;
     void setIsoState();
+    void setOpacityState();
     void setState(State state);
 
 private:

@@ -70,17 +70,8 @@ RenderPanel::RenderPanel(QWidget* parent)
     mprPlanesToggle_ = new QCheckBox(
         QStringLiteral("导航平面"), wlGroup);
     wv->addWidget(mprPlanesToggle_);
-
-    //crosshairToggle_ = new QCheckBox(
-    //    QStringLiteral("十字线"), wlGroup);
-    //wv->addWidget(crosshairToggle_);
-
-    //rulerAxesToggle_ = new QCheckBox(QStringLiteral("标量尺"), wlGroup);
-    //wv->addWidget(rulerAxesToggle_);
-
     mprPlanesToggle_->setChecked(false);
-    //rulerAxesToggle_->setChecked(false);
-
+ 
     /*  windowWidthLabel_ = new QLabel(
         QStringLiteral("窗宽: "), wlGroup);
     windowWidthSlider_ = new QSlider(Qt::Horizontal, wlGroup);
@@ -105,8 +96,15 @@ RenderPanel::RenderPanel(QWidget* parent)
     isoSlider_->setRange(0, allLength);
     isoSlider_->setEnabled(false);
 
+	opacityValueLabel_ = new QLabel(QStringLiteral("不透明度: "), wlGroup);
+    opacitySlider_ = new QSlider(Qt::Horizontal, wlGroup);
+    opacitySlider_->setRange(0, 100);
+    opacitySlider_->setEnabled(false);
+
     wv->addWidget(isoValueLabel_);
     wv->addWidget(isoSlider_);
+    wv->addWidget(opacityValueLabel_);
+    wv->addWidget(opacitySlider_);
 
 	volumeQuality_ = new QComboBox(wlGroup);
     volumeQuality_->addItem(QStringLiteral("低"), static_cast<int>(HostVolumeQuality::Low));
@@ -163,6 +161,15 @@ void RenderPanel::setIsoValue( //core -> ui 数据初始化
     hasIsoState_ = true;
 	isoSlider_->setEnabled(true);//启用滑块  初始化结束
 
+}
+
+void RenderPanel::setOpacityValue(double opacity)
+{
+    const QSignalBlocker blocker(opacitySlider_);
+    int value = static_cast<int>(std::lround(opacity * 100));
+    opacitySlider_->setValue(value);
+    opacityValueLabel_->setText(QStringLiteral("不透明度: %1%").arg(value));
+    opacitySlider_->setEnabled(true);
 }
 
 void RenderPanel::clearIsoValue()
@@ -290,11 +297,6 @@ void RenderPanel::setConnect() {
             emit volumeQualityRequested(requestedQuality);
         });
 
-    //connect(rulerAxesToggle_, &QCheckBox::toggled, this, [this](bool check) {
-    //    HostVisibilityParams vis;
-    //    vis.isRulerVisible = rulerAxesToggle_->isChecked();
-    //    emit rulerVisibilityRequested(std::move(vis));
-    //    });
 
     connect(
         mprPlanesToggle_,
@@ -308,19 +310,8 @@ void RenderPanel::setConnect() {
             emit visibilityRequested(std::move(visibility));
         });
 
-    //connect(
-    //    crosshairToggle_,
-    //    &QCheckBox::toggled,
-    //    this,
-    //    [this](bool checked) {
-    //        HostVisibilityParams visibility;
-    //        visibility.isCrosshairVisible = checked;
 
-    //        emit visibilityRequested(std::move(visibility));
-    //    });
-
-    
-
+    //ISO 之所以复杂，是因为每份 CT 数据的灰度范围不同，需要计算映射关系。不透明度永远是 0～1
     connect(
         isoSlider_,
         &QSlider::valueChanged,
@@ -346,63 +337,27 @@ void RenderPanel::setConnect() {
             emit isoValueRequested(isoValue_);
         });
 
-   /* connect(
-        windowWidthSlider_,
+    connect(
+        opacitySlider_,
         &QSlider::valueChanged,
         this,
         [this](int position) {
-            if (!hasWindowLevelState_) {
-                return;
-            }
+           
 
-            windowWidth_ = valueFromSlider(
-                position,
-                windowWidthMin_,
-                windowWidthMax_);
-            windowWidthLabel_->setText(
-                QStringLiteral("窗宽: %1")
-                    .arg(windowWidth_, 0, 'g', 8));
+           
+            opacityValueLabel_->setText(QStringLiteral("不透明度: %1").arg(position));
         });
 
     connect(
-        windowWidthSlider_,
+        opacitySlider_,
         &QSlider::sliderReleased,
         this,
-        &RenderPanel::requestWindowLevelUpdate);
+        [this]() {
+         
 
-    connect(
-        windowCenterSlider_,
-        &QSlider::valueChanged,
-        this,
-        [this](int position) {
-            if (!hasWindowLevelState_) {
-                return;
-            }
-
-            windowCenter_ = valueFromSlider(
-                position,
-                windowCenterMin_,
-                windowCenterMax_);
-            windowCenterLabel_->setText(
-                QStringLiteral("窗位: %1")
-                    .arg(windowCenter_, 0, 'g', 8));
+            emit opacityValueRequested(opacityValue_/100.0);
         });
 
-    connect(
-        windowCenterSlider_,
-        &QSlider::sliderReleased,
-        this,
-        &RenderPanel::requestWindowLevelUpdate);*/
+
 }
 
-//void RenderPanel::requestWindowLevelUpdate()
-//{
-//    if (!hasData_ || !hasWindowLevelState_) {
-//        return;
-//    }
-//
-//    HostWindowLevelParams windowLevel;
-//    windowLevel.windowWidth = windowWidth_;
-//    windowLevel.windowCenter = windowCenter_;
-//    emit windowLevelRequested(windowLevel);
-//}

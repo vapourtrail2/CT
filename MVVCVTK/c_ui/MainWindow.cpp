@@ -661,6 +661,12 @@ void CTViewer::connectRenderPanel()
         this,
 		&CTViewer::setIsoValue);
 
+    connect(
+        renderPanel,
+        &RenderPanel::opacityValueRequested,
+        this,
+        &CTViewer::setOpacityValue);
+
     auto& sessionManager = context_.getSessionManager();
 
 	connect(//core -> ui
@@ -1242,10 +1248,6 @@ void CTViewer::set3DMode(
     request.targetView.isViewRoleUsed = true;
     request.targetView.viewRole = HostRenderViewRole::Primary3D;
     request.mode = mode;
-    const auto state = context_.getSessionManager().getRenderViewState(request.targetView);
-    auto material = state->material;
-    material.isShadeOn = true;
-    request.material = material;
 	request.visibility = std::move(visibility);
     context_.getSessionManager().sendRequest(std::move(request));
     auto* ptr = workspacePage_->getViewportGather();
@@ -1347,6 +1349,27 @@ void CTViewer::setIsoValue(double isoValue)//ui的value ->core
     }
 
     workspacePage_ ->getViewportGather() ->requestRefresh();
+}
+
+void CTViewer::setOpacityValue(double opacityValue)//ui的value ->core
+{
+    if (!context_.hasData() || !std::isfinite(opacityValue)) {
+        return;
+    }
+
+    HostViewSetRequest request;
+
+    request.targetView.isViewRoleUsed = true;
+    request.targetView.viewRole = HostRenderViewRole::Primary3D;
+    request.opacity = opacityValue;
+    const bool started = context_.getSessionManager().sendRequest(std::move(request));
+
+    if (!started)
+    {
+        return;
+    }
+
+    workspacePage_->getViewportGather()->requestRefresh();
 }
 
 void CTViewer::startBoxCrop()
@@ -1585,23 +1608,7 @@ void CTViewer::activateVolume(int volumeId)
     timer->start();
 }
 
-//void CTViewer::setWindowLevel(
-//    HostWindowLevelParams windowLevel)
-//{
-//    if (!context_.hasData()) {
-//        return;
-//    }
-//
-//    HostViewSetRequest request;
-//    request.targetView.isViewRoleUsed = true;
-//    request.targetView.viewRole = HostRenderViewRole::Primary3D;
-//    request.windowLevel = windowLevel;
-//
-//    context_.getSessionManager().sendRequest(
-//        std::move(request));
-//
-//    workspacePage_->getViewportGather()->requestRefresh();
-//}
+
 
 void CTViewer::setOpenProgressDialog(const QString& text, const QString& title)
 {   

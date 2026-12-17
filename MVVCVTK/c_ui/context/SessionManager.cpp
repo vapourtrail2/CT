@@ -1310,6 +1310,7 @@ void SessionManager::finishLoadRequest(//更新状态
 
     if (isSuccess) {
         setIsoState();
+        setOpacityState();
     }
     else {
         emit isoStateCleared();

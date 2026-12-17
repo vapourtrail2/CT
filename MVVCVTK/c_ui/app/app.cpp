@@ -8,15 +8,15 @@
 #include <QPalette>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
-#include <QVTKOpenGLNativeWidget.h>
+#include <QVTKOpenGLNativeWidget.h> 
 
 App::App() = default;
 
 int App::run(int argc, char** argv)
 {
+    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);// 支持 125%、150%、175% 等非整数缩放
     QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
-
-    // 使用标准数字和小数点，保持现有数值输入在中文系统区域下可用。
     QLocale::setDefault(QLocale::c());
     QApplication qtApp(argc, argv);
     applyGlobalStyle();

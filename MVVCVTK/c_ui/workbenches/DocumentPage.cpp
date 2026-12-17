@@ -224,7 +224,7 @@ void DocumentPage::showOpenDialog()
 
         auto makeNum_1 = [this]() {
             auto* box = new QDoubleSpinBox(docDialog_);
-            box->setDecimals(2);
+            box->setDecimals(4);
             box->setRange(0.01, 100.0);
             box->setSingleStep(0.1);
             box->setSuffix(QStringLiteral("mm"));   
@@ -235,7 +235,7 @@ void DocumentPage::showOpenDialog()
             auto* box = new QDoubleSpinBox(docDialog_);
             box->setDecimals(2);
             box->setRange(-10000.0, 10000.0);
-            box->setSingleStep(0.1);
+            box->setSingleStep(0.1);    
             return box;
             };
 

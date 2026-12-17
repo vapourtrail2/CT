@@ -29,15 +29,14 @@ void WorkspacePage::buildUi() {
     rightSplit_->setObjectName("rightsplit");
 
     renderPanel_ = new RenderPanel(rightSplit_);  
-    renderPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    renderPanel_->setMaximumHeight(190);//固定宽高 如何自动根据控件大小缩放 4k 2k分辨率问题
+    renderPanel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    //renderPanel_->setMaximumHeight(190);//固定宽高 如何自动根据控件大小缩放 4k 2k分辨率问题
     rightSplit_->addWidget(renderPanel_);
 
     sceneTreePanel_ = new SceneTreePanel(rightSplit_);
     rightSplit_->addWidget(sceneTreePanel_);//也是固定宽高
     rightSplit_->setStretchFactor(0, 0);
     rightSplit_->setStretchFactor(1, 1);
-    rightSplit_->setSizes({ 170, 260 });
 
     workspaceSplit_->addWidget(viewportGather_);
     workspaceSplit_->addWidget(rightSplit_);

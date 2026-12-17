@@ -72,25 +72,7 @@ RenderPanel::RenderPanel(QWidget* parent)
     wv->addWidget(mprPlanesToggle_);
     mprPlanesToggle_->setChecked(false);
  
-    /*  windowWidthLabel_ = new QLabel(
-        QStringLiteral("窗宽: "), wlGroup);
-    windowWidthSlider_ = new QSlider(Qt::Horizontal, wlGroup);
-    windowWidthSlider_->setRange(
-        0,
-        kWindowLevelSliderSteps);
-    windowWidthSlider_->setEnabled(false);
-    wv->addWidget(windowWidthLabel_);
-    wv->addWidget(windowWidthSlider_);
-
-    windowCenterLabel_ = new QLabel(
-        QStringLiteral("窗位: "), wlGroup);
-    windowCenterSlider_ = new QSlider(Qt::Horizontal, wlGroup);
-    windowCenterSlider_->setRange(
-        0,
-        kWindowLevelSliderSteps);
-    windowCenterSlider_->setEnabled(false);
-    wv->addWidget(windowCenterLabel_);
-    wv->addWidget(windowCenterSlider_);*/
+   
     isoValueLabel_ = new QLabel(QStringLiteral("等值面阈值: "), wlGroup);
     isoSlider_ = new QSlider(Qt::Horizontal, wlGroup);
     isoSlider_->setRange(0, allLength);
@@ -141,12 +123,11 @@ void RenderPanel::setIsoValue( //core -> ui 数据初始化
     }
 
     scalarMin_ = scalarMin;
-    scalarMax_ = scalarMax;
+    scalarMax_ = scalarMax;     
     isoValue_ = std::clamp(
         isoValue,
         scalarMin_,
         scalarMax_);
-     
 	{//只会改变 isoSlider_ 的值，也就是滑块位置，不会触发 valueChanged 信号
         const QSignalBlocker blocker(isoSlider_);
 
@@ -159,8 +140,18 @@ void RenderPanel::setIsoValue( //core -> ui 数据初始化
 
     isoValueLabel_->setText(QStringLiteral("阈值: %1").arg(isoValue_, 0, 'f', 4));
     hasIsoState_ = true;
-	isoSlider_->setEnabled(true);//启用滑块  初始化结束
+	const auto mode = static_cast<HostRenderMode>(renderMode_->itemData(renderMode_->currentIndex()).toInt());
+    isoSlider_->setEnabled(mode == HostRenderMode::CompositeIsoSurface);
+}
 
+
+void RenderPanel::setRenderMode(HostRenderMode mode)//core -> ui 数据初始化
+{
+    const QSignalBlocker blocker(renderMode_);	
+	int index = renderMode_->findData(static_cast<int>(mode));
+    renderMode_->setCurrentIndex(index);
+    isoSlider_->setEnabled(hasIsoState_ && mode == HostRenderMode::CompositeIsoSurface);
+	opacitySlider_->setEnabled(mode == HostRenderMode::CompositeVolume);
 }
 
 void RenderPanel::setOpacityValue(double opacity)
@@ -168,13 +159,11 @@ void RenderPanel::setOpacityValue(double opacity)
     const QSignalBlocker blocker(opacitySlider_);
     int value = static_cast<int>(std::lround(opacity * 100));
     opacitySlider_->setValue(value);
-    opacityValueLabel_->setText(QStringLiteral("不透明度: %1%").arg(value));
-    opacitySlider_->setEnabled(true);
+    opacityValueLabel_->setText(QStringLiteral("不透明度:").arg(value));
 }
 
 void RenderPanel::clearIsoValue()
 {
-    
     hasIsoState_ = false;
 
     isoValue_ = 0.0;
@@ -342,10 +331,8 @@ void RenderPanel::setConnect() {
         &QSlider::valueChanged,
         this,
         [this](int position) {
-           
-
-           
             opacityValueLabel_->setText(QStringLiteral("不透明度: %1").arg(position));
+            
         });
 
     connect(
@@ -353,9 +340,7 @@ void RenderPanel::setConnect() {
         &QSlider::sliderReleased,
         this,
         [this]() {
-         
-
-            emit opacityValueRequested(opacityValue_/100.0);
+            emit opacityValueRequested(opacitySlider_->value()/100.0);
         });
 
 

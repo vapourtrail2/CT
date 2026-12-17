@@ -14,6 +14,11 @@ class RenderPanel : public QWidget
 public:
     explicit RenderPanel(QWidget* parent = nullptr);
     ~RenderPanel() override;
+	double getopacityValue() const 
+    {
+        return opacitySlider_->value() / 100.0; 
+    }
+	void setRenderMode(HostRenderMode mode);
     void setIsoValue(double isovalue, double scalarMin, double scalarMax);
     void setOpacityValue(double opacity);
 	void clearIsoValue();
@@ -43,8 +48,6 @@ private:
     double scalarMin_ = 0.0;
     double scalarMax_ = 0.0;
     bool hasIsoState_ = false;
-	double opacityValue_ = 0.0;
-
  /*   double windowWidth_ = 400.0;
     double windowCenter_ = 40.0;
     double windowWidthMin_ = 0.01;

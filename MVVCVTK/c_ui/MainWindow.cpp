@@ -295,9 +295,12 @@ void CTViewer::buildRibbonStack(QWidget* totalContainer, QVBoxLayout* rootLayout
 
     ribbonPageRegister_ = std::make_unique<RibbonPageRegister>();
 
-    stack_ = new QStackedWidget(totalContainer);    
-    stack_->setFixedHeight(iconHeight_);
+    stack_ = new QStackedWidget(totalContainer);
+    stack_->setSizePolicy(
+        QSizePolicy::Expanding,
+        QSizePolicy::Fixed);
     rootLayout->addWidget(stack_, 0);
+    
 
     whatEmpty_ = new QWidget(stack_);
     stack_->addWidget(whatEmpty_);
@@ -351,8 +354,6 @@ void CTViewer::buildEmptyPage() {
 void CTViewer::applyInitialUiState() {
     if (stack_) {
         stack_->setCurrentWidget(whatEmpty_);
-        // 文件页启动时隐藏顶部图标栏，并清零高
-        stack_->setFixedHeight(0);  
         stack_->setVisible(false);
     }
     if (secondstack_ && pageDocument_) {
@@ -661,15 +662,21 @@ void CTViewer::connectRenderPanel()
         this,
 		&CTViewer::setIsoValue);
 
+    auto& sessionManager = context_.getSessionManager();
+
+    connect(
+        &sessionManager,
+        &SessionManager::opacityValueRequested,
+        renderPanel,
+        &RenderPanel::setOpacityValue);
+
     connect(
         renderPanel,
         &RenderPanel::opacityValueRequested,
         this,
         &CTViewer::setOpacityValue);
 
-    auto& sessionManager = context_.getSessionManager();
-
-	connect(//core -> ui
+    connect(//core -> ui
         &sessionManager,
         &SessionManager::isoStateChanged,
         renderPanel,
@@ -680,12 +687,6 @@ void CTViewer::connectRenderPanel()
         &SessionManager::isoStateCleared,
         renderPanel,
         &RenderPanel::clearIsoValue);
-
-   /* connect(
-        renderPanel,
-        &RenderPanel::windowLevelRequested,
-        this,
-        &CTViewer::setWindowLevel);*/
 }
 
 //优化 buildxxx 和 applyxxx分离，build只负责算，apply只负责改界面 
@@ -714,7 +715,6 @@ void CTViewer::applyUiState(const UiState& state) {
     if (!stack_ || !secondstack_) {
         return;
     }
-    stack_->setFixedHeight(state.ribbonHeight);
     stack_->setVisible(state.showRibbon);
 
     if (!state.showRibbon) {
@@ -1244,14 +1244,50 @@ void CTViewer::set3DMode(
         return;
     }
 
+    auto& session = context_.getSessionManager();
+	auto* panel = workspacePage_->getRenderPanel();
+
     HostViewSetRequest request;
     request.targetView.isViewRoleUsed = true;
     request.targetView.viewRole = HostRenderViewRole::Primary3D;
     request.mode = mode;
-	request.visibility = std::move(visibility);
-    context_.getSessionManager().sendRequest(std::move(request));
-    auto* ptr = workspacePage_->getViewportGather();
-    ptr->requestRefresh();
+    request.visibility = std::move(visibility);
+    if (mode == HostRenderMode::CompositeVolume)
+    {
+        request.opacity = panel->getopacityValue();
+    }
+    else if (mode == HostRenderMode::CompositeIsoSurface)
+    {
+        request.opacity = 1.0;
+    }
+
+    const auto target = request.targetView;
+    QPointer<CTViewer> self(this);
+    panel->setEnabled(false);
+
+    auto syncMode = [target, self]() {//查询当前core的状态 ，同步到ui 
+
+        if (!self || self->isClosing_) {
+            return;
+        }
+        auto& session = self->context_.getSessionManager();
+        auto* panel = self->workspacePage_->getRenderPanel();
+        auto state = session.getRenderViewState(target);
+        panel->setRenderMode(state->viewMode);
+        panel->setEnabled(true);
+        };
+    
+    bool ok = context_.getSessionManager().sendRequest(std::move(request),[syncMode](HostResult res) {
+        syncMode();
+    });
+
+    if (!ok) {
+        syncMode();
+        return;
+    }
+
+    self->workspacePage_->getViewportGather()->requestRefresh();
+    
 }
 
 void CTViewer::setvolumeQuality(HostVolumeQuality quality)
@@ -1608,8 +1644,6 @@ void CTViewer::activateVolume(int volumeId)
     timer->start();
 }
 
-
-
 void CTViewer::setOpenProgressDialog(const QString& text, const QString& title)
 {   
     setCloseProgressDialog();
@@ -1676,6 +1710,15 @@ void CTViewer::handleLoadFinished(
         return;
     }
 
+    HostViewTarget target;
+    target.isViewRoleUsed = true;
+    target.viewRole = HostRenderViewRole::Primary3D;
+    const auto state = context_.getSessionManager().getRenderViewState(target);
+
+    if (state) {
+        workspacePage_->getRenderPanel()->setRenderMode(state->viewMode);
+    }
+
     auto& volumes = context_.getVolumeManager();
     volumes.setActiveVolumeid(0);
     originVolumeId_ = 0;
@@ -1691,12 +1734,12 @@ void CTViewer::handleLoadFinished(
         // 登记同一份独立归档，不再捕获或复制一份体积。
         originVolumeId_ = volumes.addVolume(QStringLiteral("原始体积 %1").arg(volumes.getVolumes().size() + 1), original);
         volumes.setActiveVolumeid(originVolumeId_);
-        const auto& a = original;
-        qDebug() << "[VolumeCaptured] A saved"
-            << "version=" << a->binding->revision
-            << "dims=" << a->image->GetDimensions()[0] << a->image->GetDimensions()[1] << a->image->GetDimensions()[2]
-            << "hasMask=" << (a->validityMask != nullptr)
-            << "image=" << static_cast<void*>(a->image.GetPointer());
+        //const auto& a = original;
+        //qDebug() << "[VolumeCaptured] A saved"
+        //    << "version=" << a->binding->revision
+        //    << "dims=" << a->image->GetDimensions()[0] << a->image->GetDimensions()[1] << a->image->GetDimensions()[2]
+        //    << "hasMask=" << (a->validityMask != nullptr)
+        //    << "image=" << static_cast<void*>(a->image.GetPointer());
     }
 
     updateSceneTree();
@@ -1709,7 +1752,7 @@ void CTViewer::handleLoadFinished(
     HostVisibilityParams p;
     p.isCrosshairVisible = false;
     setVisibility(std::move(p));
-    setvolumeQuality(HostVolumeQuality::Low);
+    setvolumeQuality(HostVolumeQuality::High);
     
     auto* viewport = workspacePage_->getViewportGather();
     viewport->requestRefresh();

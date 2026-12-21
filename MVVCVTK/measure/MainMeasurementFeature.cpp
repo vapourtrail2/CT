@@ -140,8 +140,7 @@ bool MainMeasurementFeature::OnHostTick()
 {
     const bool wasMatching = m_dataMatches;
     const auto image = m_context.data->GetPrimaryImage();
-    m_dataMatches = image && image->data && m_image->data && image->binding && m_image->binding
-        && image->data->self == m_image->data->self && image->binding->revision == m_image->binding->revision;
+    m_dataMatches = image && image->data && m_image->data && image->binding && m_image->binding && image->data->self == m_image->data->self && image->binding->revision == m_image->binding->revision;
     if (m_dataMatches) {
         for (const auto& view : m_views) {
             const auto state = m_readState(view->target);
@@ -167,7 +166,7 @@ bool MainMeasurementFeature::OnHostTick()
         if (!state || !view->adapter->SyncHostView(*state)) continue;
         const auto matrix = m_context.views->GetFeaturePort(view->id)->GetModelToWorld();
         if (matrix != view->matrix || state->cursorWorld != view->cursor) m_dirty = true;
-        view->matrix = matrix;
+        view->matrix = matrix;  
         view->cursor = state->cursorWorld;
         if (view->id == m_sourceView && !view->is3D) {
             const auto plane = view->adapter->GetPlane();

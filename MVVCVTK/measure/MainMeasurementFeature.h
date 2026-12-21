@@ -12,8 +12,6 @@
 #include <vector>
 
 namespace measure {
-
-// Borrows the active volume's collection and the SDK's four views.
 class MainMeasurementFeature final : public HostFeature {
 public:
     using ViewStateReader = std::function<std::optional<HostRenderViewState>(const HostViewTarget&)>;

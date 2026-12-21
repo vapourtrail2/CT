@@ -10,7 +10,6 @@ class QLabel;
 class QPushButton;
 
 namespace measure {
-// UI only: commands are supplied by the main window, data belongs to the volume.
 class MeasurementToolPanel final : public QWidget {
 public:
     explicit MeasurementToolPanel(QWidget* parent = nullptr);

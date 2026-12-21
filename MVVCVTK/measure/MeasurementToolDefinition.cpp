@@ -174,20 +174,21 @@ std::string FormatMeasurementLabel(
     const MeasurementResult& result)
 {
     std::ostringstream stream;
+    stream << std::fixed << std::setprecision(4);
     std::visit([&stream](const auto& value) {
         using Result = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<Result, LineResult>) {
-            stream << "长度:" << value.length;
+            stream  << value.length << "mm";
         }
         else if constexpr (std::is_same_v<Result, CircleResult>) {
-            stream <<  "半径:" << value.radius;
+            stream <<  "半径:" << value.radius << "mm";
         }
         else if constexpr (std::is_same_v<Result, CapturedCurveResult>) {
-            stream  << "长度:" << value.length;
+            stream   << value.length << "mm";
         }
         else {
-            stream << "长度:" << value.length
-                << " 半径:" << value.radius
+            stream  << value.length << "mm"
+                << " 半径:" << value.radius << "mm"
                 << " 圆心角:" << std::abs(value.radiusAngle) * 180.0 / kPi << "deg";
         }
     }, result);

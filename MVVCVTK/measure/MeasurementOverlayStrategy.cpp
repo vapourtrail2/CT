@@ -226,7 +226,7 @@ void MeasurementOverlayStrategy::AddLabel(
         return;
     }
     auto label = vtkSmartPointer<vtkBillboardTextActor3D>::New();
-    std::string text = FormatMeasurementLabel(/*entity.id, */entity.result);
+    std::string text = entity.name + ":" +FormatMeasurementLabel(entity.result);
     if (!m_is3D) {
         const auto plane = m_adapter->GetPlane();
         const bool outside = std::any_of(entity.physicalPoints.begin(), entity.physicalPoints.end(), [&plane](const auto& point) {
@@ -237,8 +237,10 @@ void MeasurementOverlayStrategy::AddLabel(
     const auto& labelPosition = worldPath[worldPath.size() / 2];
     label->SetPosition(labelPosition[0], labelPosition[1], labelPosition[2]);
     label->PickableOff();
+    label->GetTextProperty()->SetFontFamily(VTK_FONT_FILE);
+    label->GetTextProperty()->SetFontFile("C:/Windows/Fonts/simhei.ttf");
     label->GetTextProperty()->SetFontSize(15);
-    label->GetTextProperty()->SetColor(1.0, 1.0, 0.2);
+    label->GetTextProperty()->SetColor(1.0, 1.0, 1.0);
     label->GetTextProperty()->SetBackgroundColor(0.05, 0.05, 0.05);
     label->GetTextProperty()->SetBackgroundOpacity(0.65);
     m_renderer->AddActor(label);

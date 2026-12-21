@@ -8,7 +8,6 @@ namespace measure {
 
 class MeasureViewAdapter;
 
-// 测量对话框专用交互：只允许右键拖动缩放，并吞掉其它原生 2D 鼠标交互。
 class MeasurementZoomHandler final {
 public:
     MeasurementZoomHandler(

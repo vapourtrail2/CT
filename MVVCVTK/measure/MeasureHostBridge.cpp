@@ -29,8 +29,7 @@ bool MeasureHostBridge::AttachHost(const HostFeatureContext& context)
         return false;
     }
 
-    const auto viewPort =
-        context.views->GetFeaturePort(inputView->view.id);
+    const auto viewPort = context.views->GetFeaturePort(inputView->view.id);
     if (!viewPort) {
         return false;
     }

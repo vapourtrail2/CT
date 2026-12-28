@@ -15,6 +15,7 @@
 class vtkProp;
 class vtkRenderer;
 
+//自动抓边
 namespace measure {
 
 class MeasureViewAdapter;

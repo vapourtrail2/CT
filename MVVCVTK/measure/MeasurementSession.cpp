@@ -12,15 +12,17 @@ namespace {
 constexpr std::size_t kMaxHistorySize = 100;
 }
 
-void MeasurementSession::SetChangedCallback(std::function<void()> callback)
-{
-    m_callback = std::move(callback);
-}
 
 void MeasurementSession::Begin(const MeasureRequest& request)
 {
+    //初始化
     m_lastRequest = request;
-    m_draft = MeasurementDraft{ request, std::nullopt, {}, std::nullopt };
+	MeasurementDraft measurementDraft;
+    measurementDraft.request = request;
+    measurementDraft.plane = std::nullopt;
+    measurementDraft.physicalPoints = {};
+    measurementDraft.previewPoint = std::nullopt;
+    m_draft = std::move(measurementDraft);
     m_statusMessage = GetMeasurementToolDefinition(request.tool).beginMessage;
     NotifyChanged();
 }
@@ -335,12 +337,22 @@ bool MeasurementSession::CommitCaptured(MeasurementEntity entity, std::string* e
 void MeasurementSession::NotifyChanged(Change change)
 {
     ++m_revision;
-    // Copy the small callback list so a callback may unsubscribe safely.
+
+    // 遍历副本，防止回调期间取消订阅导致迭代器失效
     const auto observers = m_observers;
-    for (const auto& entry : observers) {
-        if (m_observers.count(entry.first)) entry.second(change);
+
+    for (const auto& obs: observers) {
+        const auto& id = obs.first;
+		const auto& callback = obs.second;
+        if (m_observers.count(id) == 0) {
+            continue;
+        }
+           
+        callback(change);
     }
-    if (m_callback) m_callback();
+
+    if (m_callback)
+        m_callback();
 }
 
 } // namespace measure

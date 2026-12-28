@@ -1581,10 +1581,19 @@ void SessionManager::SendPendingLoad()
 
 bool SessionManager::bindMeasurements(std::shared_ptr<measure::MeasurementSession> session)
 {
-    if (!hostSession_ || state_ != State::Ready || !unbindMeasurements()) return false;
-    auto feature = std::make_shared<measure::MainMeasurementFeature>(std::move(session),
-        [this](const HostViewTarget& target) { return getRenderViewState(target); });
-    if (!hostSession_->AttachFeature(feature)) return false;
+    if (!hostSession_ || state_ != State::Ready || !unbindMeasurements())
+        return false;
+    auto readViewState = [this](const HostViewTarget& target) {
+        return this->getRenderViewState(target);
+        };
+
+    auto feature = std::make_shared<measure::MainMeasurementFeature>(
+        std::move(session),
+        readViewState
+    );
+
+    if (!hostSession_->AttachFeature(feature)) 
+        return false;
     measurementFeature_ = std::move(feature);
     RequestRender();
     return true;

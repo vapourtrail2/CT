@@ -88,7 +88,7 @@ std::array<HostRenderViewRole, 3> SliceRoles{
 CTViewer::CTViewer(QWidget* parent)
     : QMainWindow(parent)
 {
-    setWindowFlag(Qt::FramelessWindowHint);
+    //setWindowFlag(Qt::FramelessWindowHint);
     setWindowTitle(QStringLiteral("GviewCT"));
     setStyleSheet(QStringLiteral(
         "QMainWindow{background-color:#121212;}"
@@ -205,7 +205,7 @@ void CTViewer::buildTheTop()
     topBarContainer->setAttribute(Qt::WA_StyledBackground, true);
     topBarContainer->setStyleSheet(QStringLiteral("QWidget{background-color:#202020;}"));
 
-    buildTitleBar(topBarContainer, topBarLayout);
+    //buildTitleBar(topBarContainer, topBarLayout);
     buildRibbonTitleBar(topBarContainer, topBarLayout);
 
 	setMenuWidget(topBarContainer);
@@ -431,7 +431,7 @@ void CTViewer::showGapAnalysisDialog()
     gapAnalysisDialog_->show();
 }
 
-void CTViewer::showMeasureToolsDialog()
+void CTViewer::showMeasureToolsDialog()//这里要改一下
 {
     auto& volumes = context_.getVolumeManager();
     const int volumeId = volumes.getActiveVolumeid();
@@ -443,7 +443,7 @@ void CTViewer::showMeasureToolsDialog()
     if (session.getCropTreeState().isBuilding) return;
     if (session.getCropTreeState().isCropping && !session.exitCrop()) return;
     if (!session.getMeasurements() && !session.bindMeasurements(volumes.getVolume(volumeId).measurements)) {
-        statusBar()->showMessage(QStringLiteral("无法接入主视图测量，请检查 SDK 视图和输入绑定。"), 5000);
+        std::cout << "无法绑定测量数据。" << std::endl;
         return;
     }
     if (!measurementDock_) {
@@ -453,23 +453,35 @@ void CTViewer::showMeasureToolsDialog()
         measurementDock_->setWidget(measurementPanel_);
         addDockWidget(Qt::BottomDockWidgetArea, measurementDock_);
         measurementPanel_->beginTool = [this](measure::MeasureTool tool) {
+            // 找到当前体积对应的测量功能，启动工具。
             auto feature = context_.getSessionManager().getMeasurements();
-            if (feature && !feature->BeginTool(tool)) statusBar()->showMessage(QStringLiteral("测量输入接管失败。"), 4000);
+            if (feature && !feature->BeginTool(tool))
+            {
+                std::cout << "测量工具接管失败。" << std::endl;
+            }
             context_.getSessionManager().RequestRender();
         };
         measurementPanel_->beginCapture = [this](measure::EdgeCaptureShape shape) {
+            // 找到当前体积对应的测量功能，启动抓边输入。
             auto feature = context_.getSessionManager().getMeasurements();
-            if (feature && !feature->BeginCapture(shape)) statusBar()->showMessage(QStringLiteral("抓边输入接管失败。"), 4000);
+            if (feature && !feature->BeginCapture(shape)) {
+                std::cout << "抓边输入接管失败。" << std::endl;
+            }
             context_.getSessionManager().RequestRender();
         };
         measurementPanel_->confirmCapture = [this] {
             const auto feature = context_.getSessionManager().getMeasurements();
             std::string error;
-            if (feature && !feature->ConfirmCapture(error)) statusBar()->showMessage(QString::fromUtf8(error.c_str()), 5000);
+            if (feature && !feature->ConfirmCapture(error)){
+				std::cout << "抓边确认失败：" << error << std::endl;
+            }
             context_.getSessionManager().RequestRender();
         };
         measurementPanel_->cancel = [this] {
-            if (auto feature = context_.getSessionManager().getMeasurements()) feature->Cancel();
+            if (auto feature = context_.getSessionManager().getMeasurements())
+            {
+                feature->Cancel();
+            }
             context_.getSessionManager().RequestRender();
         };
         measurementPanel_->requestRender = [this] { context_.getSessionManager().RequestRender(); };
@@ -1777,7 +1789,7 @@ void CTViewer::bindMeasurements()
     const int id = volumes.getActiveVolumeid();
     if (id != 0 && context_.hasData()) {
         if (!context_.getSessionManager().bindMeasurements(volumes.getVolume(id).measurements))
-            statusBar()->showMessage(QStringLiteral("体积已激活，但测量显示接入失败。"), 5000);
+            std::cout << "绑定测量数据失败。" << std::endl;
     }
 }
 

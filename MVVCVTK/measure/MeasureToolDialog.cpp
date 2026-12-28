@@ -33,7 +33,6 @@ namespace measure {
     MeasureToolDialog::~MeasureToolDialog()
     {
         if (m_session) {
-            m_session->SetChangedCallback({});
             m_session->CancelDraft();
         }
 
@@ -196,23 +195,6 @@ void MeasureToolDialog::BuildMeasurementViewport(
             }
         });
 
-    m_session->SetChangedCallback(
-        [this]() {
-            if (m_statusLabel && m_session) {
-                m_statusLabel->setText(
-                    QString::fromUtf8(
-                        m_session
-                        ->StatusMessage()
-                        .c_str()));
-            }
-
-            if (m_session && !m_session->IsActive()) {
-                ClearCheckedTool();
-            }
-
-            UpdateHistoryButtons();
-            m_viewport.Refresh();
-        });
 
     UpdateHistoryButtons();
 }

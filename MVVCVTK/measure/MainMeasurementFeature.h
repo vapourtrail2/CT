@@ -29,6 +29,9 @@ public:
 
 private:
     struct View;
+    bool AttachViews();
+    bool AttachView(HostRenderViewRole role, MeasureView slice);
+    bool AttachSliceInput();
     bool EnableInput();
     bool IsWheelLocked(const std::string& viewId) const;
     bool IsActionAvailable(std::string_view action, const InteractionEvent& event) const;

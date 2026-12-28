@@ -71,7 +71,7 @@ struct MeasurementEntity {
     std::string name;
     bool visible = true;
     MeasurementSource source = MeasurementSource::Manual;
-    std::vector<Point3> capturedPath; // Edge algorithm geometry in physical coordinates.
+    std::vector<Point3> capturedPath;
 };
 
 struct MeasurementDraft {

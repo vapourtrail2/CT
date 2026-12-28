@@ -16,6 +16,17 @@ constexpr const char* kPick = "ct.measurement.pick";
 constexpr const char* kForward = "ct.measurement.sliceLock.forward";
 constexpr const char* kBackward = "ct.measurement.sliceLock.backward";
 
+struct SliceViewConfig {
+    HostRenderViewRole role;
+    MeasureView slice;
+};
+
+constexpr SliceViewConfig kSliceViews[] = {
+    {HostRenderViewRole::TopDownSlice, MeasureView::Axial},
+    {HostRenderViewRole::FrontBackSlice, MeasureView::Coronal},
+    {HostRenderViewRole::LeftRightSlice, MeasureView::Sagittal}
+};
+
 InteractionActionInfo MakeAction(const char* id, InputTriggerKind trigger)
 {
     InteractionActionInfo action;
@@ -52,7 +63,6 @@ MainMeasurementFeature::MainMeasurementFeature(std::shared_ptr<MeasurementSessio
 
 MainMeasurementFeature::~MainMeasurementFeature()
 {
-    // Normal cleanup is performed by DetachHost while SDK leases are valid.
     if (m_subscription) m_session->Unsubscribe(m_subscription);
 }
 
@@ -61,52 +71,103 @@ std::string_view MainMeasurementFeature::GetFeatureId() const noexcept { return 
 bool MainMeasurementFeature::AttachHost(const HostFeatureContext& context)
 {
     if (!context.data || !context.views || !context.host || !m_session) return false;
+
+    auto image = context.data->GetPrimaryImage();
+    if (!image || !image->image) return false;
+
     m_context = context;
-    m_image = context.data->GetPrimaryImage();
-    if (!m_image || !m_image->image) return false;
-    const std::array<HostRenderViewRole, 4> roles{HostRenderViewRole::TopDownSlice,
-        HostRenderViewRole::FrontBackSlice, HostRenderViewRole::LeftRightSlice, HostRenderViewRole::Primary3D};
-    for (std::size_t i = 0; i < roles.size(); ++i) {
-        auto view = std::make_unique<View>();
-        view->target.isViewRoleUsed = true;
-        view->target.viewRole = roles[i];
-        view->is3D = i == 3;
-        view->slice = i < 3 ? static_cast<MeasureView>(i) : MeasureView::Axial;
-        const auto input = context.views->GetInputView(view->target);
-        const auto state = m_readState(view->target);
-        if (!input || !state) { DetachHost(); return false; }
-        view->id = input->view.id;
-        view->adapter = std::make_unique<MeasureViewAdapter>();
-        if (!view->adapter->AttachHostView(*input, m_image, context.views->GetFeaturePort(view->id), *state, view->slice)) {
-            DetachHost();
-            return false;
-        }
-        view->overlay = std::make_unique<MeasurementOverlayStrategy>(m_session, view->adapter.get(), view->slice);
-        view->overlay->SetThreeDimensional(view->is3D);
-        view->overlay->AttachRenderer(input->renderer);
-        if (!view->is3D) {
-            view->handler = std::make_unique<MeasurementInteractionHandler>(m_session, view->adapter.get(), input->renderer, view->slice);
-            view->edge = std::make_unique<EdgeCaptureController>(view->adapter.get(), input->renderer, view->slice);
-            view->edge->SetStatusCallback([this](const std::string& message) { m_session->SetStatusMessage(message); });
-        }
-        m_views.push_back(std::move(view));
+    m_image = std::move(image);
+    if (!AttachViews() || !AttachSliceInput()) {
+        DetachHost();
+        return false;
     }
 
-    HostInputBinding binding;
-    binding.featureId = kFeature;
-    binding.targetViews.viewRoles = {HostRenderViewRole::TopDownSlice, HostRenderViewRole::FrontBackSlice, HostRenderViewRole::LeftRightSlice};
-    binding.actions = {MakeAction(kPick, InputTriggerKind::Drag), MakeAction(kForward, InputTriggerKind::WheelForward), MakeAction(kBackward, InputTriggerKind::WheelBackward)};
-    binding.onAction = [this](std::string_view, const InteractionEvent& event, const auto&) { return OnInput(event); };
-    binding.onInput = [this](const InteractionEvent& event) {
-        return event.eventKind == InteractionEventKind::Cancel ? OnInput(event) : InteractionResult{};
-    };
-    binding.getIsActionAvailable = [this](std::string_view action, const InteractionEvent& event) { return IsActionAvailable(action, event); };
-    binding.getIsCaptureActive = [this](std::string_view) { return !m_dragView.empty(); };
-    m_attachedInput = context.host->AttachInput(std::move(binding));
-    if (!m_attachedInput) { DetachHost(); return false; }
-    m_subscription = m_session->Subscribe([this](MeasurementSession::Change) { MarkDirty(); });
+    m_subscription = m_session->Subscribe([this](MeasurementSession::Change) {
+        MarkDirty();
+    });
     MarkDirty();
     return true;
+}
+
+bool MainMeasurementFeature::AttachViews()
+{
+    for (const auto& [role, slice] : kSliceViews) {
+        if (!AttachView(role, slice)) return false;
+    }
+
+    // 3D 只显示测量标注。适配器仍需要一个切片方向，沿用 Axial 占位。
+    return AttachView(HostRenderViewRole::Primary3D, MeasureView::Axial);
+}
+
+bool MainMeasurementFeature::AttachView(HostRenderViewRole role, MeasureView slice)
+{
+    HostViewTarget target;
+    target.isViewRoleUsed = true;
+    target.viewRole = role;
+
+    const auto input = m_context.views->GetInputView(target);
+    const auto state = m_readState(target);
+    if (!input || !state) return false;
+
+    auto view = std::make_unique<View>();
+    view->target = target;
+    view->id = input->view.id;
+    view->slice = slice;
+    view->is3D = role == HostRenderViewRole::Primary3D;
+
+    view->adapter = std::make_unique<MeasureViewAdapter>();
+    const auto port = m_context.views->GetFeaturePort(view->id);
+    if (!view->adapter->AttachHostView(*input, m_image, port, *state, slice)) {
+        return false;
+    }
+
+    auto* adapter = view->adapter.get();
+    view->overlay = std::make_unique<MeasurementOverlayStrategy>(m_session, adapter, slice);
+    view->overlay->SetThreeDimensional(view->is3D);
+    view->overlay->AttachRenderer(input->renderer);
+
+    if (!view->is3D) {
+        view->handler = std::make_unique<MeasurementInteractionHandler>(
+            m_session, adapter, input->renderer, slice);
+        view->edge = std::make_unique<EdgeCaptureController>(adapter, input->renderer, slice);
+        view->edge->SetStatusCallback([this](const std::string& message) {
+            m_session->SetStatusMessage(message);
+        });
+    }
+
+    m_views.push_back(std::move(view));
+    return true;
+}
+
+bool MainMeasurementFeature::AttachSliceInput()
+{
+    HostInputBinding binding;
+    binding.featureId = kFeature;
+    for (const auto& view : kSliceViews) {
+        binding.targetViews.viewRoles.push_back(view.role);
+    }
+    binding.actions = {
+        MakeAction(kPick, InputTriggerKind::Drag),
+        MakeAction(kForward, InputTriggerKind::WheelForward),
+        MakeAction(kBackward, InputTriggerKind::WheelBackward)
+    };
+
+    binding.onAction = [this](std::string_view, const InteractionEvent& event, const auto&) {
+        return OnInput(event);
+    };
+    binding.onInput = [this](const InteractionEvent& event) {
+        if (event.eventKind == InteractionEventKind::Cancel) return OnInput(event);
+        return InteractionResult{};
+    };
+    binding.getIsActionAvailable = [this](std::string_view action, const InteractionEvent& event) {
+        return IsActionAvailable(action, event);
+    };
+    binding.getIsCaptureActive = [this](std::string_view) {
+        return !m_dragView.empty();
+    };
+
+    m_attachedInput = m_context.host->AttachInput(std::move(binding));
+    return m_attachedInput;
 }
 
 bool MainMeasurementFeature::DetachHost()
@@ -118,8 +179,10 @@ bool MainMeasurementFeature::DetachHost()
     if (m_subscription) m_session->Unsubscribe(std::exchange(m_subscription, 0));
     m_session->CancelDraft();
     for (auto& view : m_views) {
-        if (view->adapter->HasValidHostLease()) {
-            if (view->edge) view->edge->SetEnabled(false);
+        if (view->adapter->HasValidHostLease()) {   
+            if (view->edge) {
+                view->edge->SetEnabled(false);
+            }
             view->overlay->DetachRenderer();
             view->adapter->SendRender();
         }
@@ -214,7 +277,7 @@ void MainMeasurementFeature::Cancel()
 
 bool MainMeasurementFeature::BeginTool(MeasureTool tool)
 {
-    Cancel();
+    Cancel();//取消上一次测量操作，释放
     if (!m_dataMatches || !EnableInput()) return false;
     m_tool = tool;
     m_session->Begin({tool, MeasureView::Axial});

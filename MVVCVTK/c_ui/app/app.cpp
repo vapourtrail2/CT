@@ -9,6 +9,10 @@
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QVTKOpenGLNativeWidget.h> 
+#include <Windows.h>
+#include <dwmapi.h>
+
+#pragma comment(lib, "dwmapi.lib")
 
 App::App() = default;
 
@@ -22,6 +26,18 @@ int App::run(int argc, char** argv)
     applyGlobalStyle();
 
     CTViewer mainWindow;
+    HWND hwnd = reinterpret_cast<HWND>(mainWindow.winId());
+
+    // 标题栏背景颜色
+    COLORREF titleColor = RGB(32, 32, 32);
+    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR,
+        &titleColor, sizeof(titleColor));
+
+    // 标题栏文字颜色
+    COLORREF textColor = RGB(245, 245, 245);
+    DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR,
+        &textColor, sizeof(textColor));
+
     mainWindow.showMaximized();
 
     const int exitCode = qtApp.exec();

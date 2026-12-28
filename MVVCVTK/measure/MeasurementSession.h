@@ -12,7 +12,11 @@ namespace measure {
 
 class MeasurementSession {
 public:
-    enum class Change { Draft, Objects, Selection };
+    enum class Change {
+        Draft,      // 测量草稿变化
+        Objects,    // 测量对象变化
+        Selection   // 选中状态变化
+    };
     using ObserverId = std::uint64_t;
     ObserverId Subscribe(std::function<void(Change)> callback);
     void Unsubscribe(ObserverId id);
@@ -23,9 +27,6 @@ public:
     std::uint64_t SelectedId() const { return m_selectedId; }
     bool CommitCaptured(MeasurementEntity entity, std::string* error = nullptr);
     static bool MatchesPlane(const MeasurementPlane& source, const MeasurementPlane& current);
-
-    void SetChangedCallback(std::function<void()> callback);
-
     void Begin(const MeasureRequest& request);
     bool AppendPoint(
         const Point3& physicalPoint,

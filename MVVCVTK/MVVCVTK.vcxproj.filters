@@ -7,6 +7,12 @@
     <Filter Include="c_ui">
       <UniqueIdentifier>{bf464f89-5f56-4e6d-93c8-c90c599a3aa3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="c_ui\dialogs">
+      <UniqueIdentifier>{62F784C8-1E07-48A7-B074-E91CE7EE64F5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="c_ui\menu">
+      <UniqueIdentifier>{20E96567-2A62-4BAD-B629-FA121FCB71D3}</UniqueIdentifier>
+    </Filter>
     <Filter Include="c_ui\workbenches">
       <UniqueIdentifier>{f448063f-a7d9-4575-a92f-ef1090cfb4fd}</UniqueIdentifier>
     </Filter>
@@ -190,6 +196,12 @@
     <ClInclude Include="c_ui\context\AppContext.h">
       <Filter>c_ui\context</Filter>
     </ClInclude>
+    <ClInclude Include="c_ui\menu\MainWindowActions.h">
+      <Filter>c_ui\menu</Filter>
+    </ClInclude>
+    <ClInclude Include="c_ui\menu\MainMenuBuilder.h">
+      <Filter>c_ui\menu</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="c_ui\workbenches\AlignmentPage.cpp">
@@ -206,6 +218,15 @@
     </ClCompile>
     <ClCompile Include="c_ui\workbenches\DocumentPage.cpp">
       <Filter>c_ui\workbenches</Filter>
+    </ClCompile>
+    <ClCompile Include="c_ui\dialogs\RawImportDialog.cpp">
+      <Filter>c_ui\dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="c_ui\menu\MainWindowActions.cpp">
+      <Filter>c_ui\menu</Filter>
+    </ClCompile>
+    <ClCompile Include="c_ui\menu\MainMenuBuilder.cpp">
+      <Filter>c_ui\menu</Filter>
     </ClCompile>
     <ClCompile Include="c_ui\workbenches\EditPage.cpp">
       <Filter>c_ui\workbenches</Filter>
@@ -259,6 +280,9 @@
   <ItemGroup>
     <QtMoc Include="c_ui\workbenches\DocumentPage.h">
       <Filter>c_ui\workbenches</Filter>
+    </QtMoc>
+    <QtMoc Include="c_ui\dialogs\RawImportDialog.h">
+      <Filter>c_ui\dialogs</Filter>
     </QtMoc>
     <QtMoc Include="c_ui\workbenches\AlignmentPage.h">
       <Filter>c_ui\workbenches</Filter>

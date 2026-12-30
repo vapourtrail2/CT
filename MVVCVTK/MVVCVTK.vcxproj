@@ -234,6 +234,8 @@
     <QtMoc Include="c_ui\ribbon\RibbonPage.h" />
     <ClInclude Include="c_ui\command\commands.h" />
     <ClInclude Include="c_ui\context\AppContext.h" />
+    <ClInclude Include="c_ui\menu\MainWindowActions.h" />
+    <ClInclude Include="c_ui\menu\MainMenuBuilder.h" />
     <QtMoc Include="c_ui\windows\Titlebar.h" />
     <ClInclude Include="c_ui\app\app.h" />
     <QtMoc Include="c_ui\MainWindow.h" />
@@ -244,6 +246,7 @@
     <QtMoc Include="c_ui\workbenches\AnimationPage.h" />
     <QtMoc Include="c_ui\workbenches\CADAndThen.h" />
     <QtMoc Include="c_ui\workbenches\DocumentPage.h" />
+    <QtMoc Include="c_ui\dialogs\RawImportDialog.h" />
     <QtMoc Include="c_ui\workbenches\EditPage.h" />
     <QtMoc Include="c_ui\workbenches\GeometryPage.h" />
     <QtMoc Include="c_ui\workbenches\MeasurePage.h" />
@@ -325,6 +328,9 @@
     <ClCompile Include="c_ui\workbenches\CADAndThen.cpp" />
     <ClCompile Include="c_ui\workbenches\common\RibbonBuilder.cpp" />
     <ClCompile Include="c_ui\workbenches\DocumentPage.cpp" />
+    <ClCompile Include="c_ui\dialogs\RawImportDialog.cpp" />
+    <ClCompile Include="c_ui\menu\MainWindowActions.cpp" />
+    <ClCompile Include="c_ui\menu\MainMenuBuilder.cpp" />
     <ClCompile Include="c_ui\workbenches\EditPage.cpp" />
     <ClCompile Include="c_ui\workbenches\GeometryPage.cpp" />
     <ClCompile Include="c_ui\workbenches\MeasurePage.cpp" />

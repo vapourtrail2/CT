@@ -4,7 +4,8 @@
 #include <QGridLayout>
 #include <QToolButton>
 #include <QTimer>
-#include <qdebug.h>
+#include <QPainter>
+#include <QPen>
 #include <vtkSmartPointer.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 
@@ -28,7 +29,7 @@ protected:
     }
 };
 }
-
+    
 void AddHostView(
         HostSessionConfig& config,
         QVTKOpenGLNativeWidget* vtkWidget,
@@ -148,12 +149,6 @@ void ViewportGather::requestRefresh()
 {   
     scheduleViewportRefresh();
 }
-
-//void ViewportGather::resetWindowLevelState()
-//{
-//    clearWindowLevelSource();
-//    m_hasPublishedWindowLevel = false;
-//}
 
 bool ViewportGather::eventFilter(
     QObject* watched,

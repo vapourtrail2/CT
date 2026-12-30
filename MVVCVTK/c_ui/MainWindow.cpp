@@ -5,13 +5,13 @@
 #include "c_ui/panels/RenderPanel.h"
 #include "c_ui/panels/SceneTreePanel.h"
 #include "c_ui/viewport/ViewportGather.h"
-#include "c_ui/ribbon/RibbonPage.h"
-#include "c_ui/windows/Titlebar.h"
-#include "c_ui/workbenches/DocumentPage.h"
+#include "c_ui/dialogs/RawImportDialog.h"
+#include "c_ui/menu/MainMenuBuilder.h"
 #include "measure/MeasureToolDialog.h"
 #include "measure/MeasurementSession.h"
 #include "measure/MainMeasurementFeature.h"
 #include "measure/MeasurementToolPanel.h"
+#include "measure/MeasurementToolDefinition.h"
 #include "MVVCVTK/API/Host/Types/HostRequestTypes.h"
 #include "c_ui/external/online_reconstruction_dialog.h"
 #include "uireconstruct3d.h"
@@ -23,6 +23,8 @@
 #include <memory>
 #include <map>
 #include <limits>
+#include <utility>
+#include <vector>
 #include <iostream>
 
 #include <QShortcut>
@@ -33,7 +35,6 @@
 #include <QDebug>
 #include <QDialog>
 #include <QDockWidget>
-#include "measure/MeasurementToolDefinition.h"
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QElapsedTimer>
@@ -60,12 +61,14 @@
 #include <QThread>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <QWidget>      
-#include <qwindow.h>
-#include <utility>
-#include <vector>
-
+#include <QWidget>
+#include <QAction>
+#include <QMenuBar>
+#include <QDoubleSpinBox>
+#include <QPushButton>
+#include <QWindow>
 #include <QVTKOpenGLNativeWidget.h>
+
 #include <vtkActor.h>
 #include <vtkAutoInit.h>
 #include <vtkGenericOpenGLRenderWindow.h>
@@ -79,6 +82,7 @@
 
 VTK_MODULE_INIT(vtkRenderingVolumeOpenGL2);
 
+//修改
 std::array<HostRenderViewRole, 3> SliceRoles{
             HostRenderViewRole::TopDownSlice,
             HostRenderViewRole::FrontBackSlice,
@@ -87,28 +91,17 @@ std::array<HostRenderViewRole, 3> SliceRoles{
 
 CTViewer::CTViewer(QWidget* parent)
     : QMainWindow(parent)
+    , actions_(*this)
 {
-    //setWindowFlag(Qt::FramelessWindowHint);
     setWindowTitle(QStringLiteral("GviewCT"));
     setStyleSheet(QStringLiteral(
-        "QMainWindow{background-color:#121212;}"
-        "QMenuBar, QStatusBar{background-color:#1a1a1a; color:#e0e0e0;}"));
+        "QMainWindow { background-color: #121212; }"
+        "QStatusBar { background-color: #1a1a1a; color: #e0e0e0; }"));
 
     buildTheTop();
-    buildTheMiddle(); 
-    setCommands();
-    wireConnect(); 
-    auto* showA = new QShortcut(QKeySequence(QStringLiteral("Ctrl+1")), this);
-    showA->setAutoRepeat(false);
-    connect(showA, &QShortcut::activated, this, [this]() {
-        activateVolume(originVolumeId_);
-        });
-
-    auto* showB = new QShortcut(QKeySequence(QStringLiteral("Ctrl+2")), this);
-    showB->setAutoRepeat(false);
-    connect(showB, &QShortcut::activated, this, [this]() {
-        activateVolume(latestCroppedVolumeId_);
-        });
+    buildWorkspacePage();
+    wireConnect();
+    refreshUiState();
 }
 
 CTViewer::~CTViewer() {
@@ -196,215 +189,89 @@ void CTViewer::closeEvent(QCloseEvent* event)
 
 void CTViewer::buildTheTop()
 {
-	//第一行  包含 撤回 前进 标题 最小化 最大化 关闭
-    auto* topBarContainer = new QWidget(this);
-    auto* topBarLayout = new QVBoxLayout(topBarContainer);
-    topBarLayout->setContentsMargins(0, 0, 0, 0);//这句话的作用是去掉边框
-    topBarLayout->setSpacing(0);
+    auto* bar = menuBar();
+    bar->setObjectName(QStringLiteral("mainMenuBar"));
+    MainMenuBuilder::build(*bar, actions_);
 
-    topBarContainer->setAttribute(Qt::WA_StyledBackground, true);
-    topBarContainer->setStyleSheet(QStringLiteral("QWidget{background-color:#202020;}"));
-
-    //buildTitleBar(topBarContainer, topBarLayout);
-    buildRibbonTitleBar(topBarContainer, topBarLayout);
-
-	setMenuWidget(topBarContainer);
+    bar->setStyleSheet(QStringLiteral(
+        "QMenuBar#mainMenuBar { background: #202020; color: #ededed; }"
+        "QMenuBar#mainMenuBar::item { padding: 4px 7px; background: transparent; }"
+        "QMenuBar#mainMenuBar::item:selected { background: #414141; }"
+        "QMenuBar#mainMenuBar::item:pressed { background: #505050; }"
+        "QMenuBar#mainMenuBar::item:disabled { color: #858585; }"
+        "QMenu { background: #282828; color: #ededed; border: 1px solid #484848; }"
+        "QMenu::item { padding: 5px 25px; }"
+        "QMenu::item:selected { background: #355c80; }"
+        "QMenu::item:disabled { color: #909090; background: transparent; }"
+        "QMenu::separator { height: 1px; margin: 4px 8px; background: #454545; }"));
 }
 
-void CTViewer::buildTheMiddle()
+void CTViewer::buildWorkspacePage()//需修改 且加异常
 {
-    auto totalContainer = new QWidget(this);//totalContainer是总体容器
-    auto v = new QVBoxLayout(totalContainer);
-    v->setContentsMargins(0, 0, 0, 0);
-    v->setSpacing(0);
-
-    buildRibbonStack(totalContainer, v);
-    buildRibbonTabs();
-    buildContentStack(totalContainer, v);
-
-    setCentralWidget(totalContainer);
-    applyInitialUiState();
-}   
-
-void CTViewer::wireConnect() {
-    connectTabSignals();
-    connectDocumentSignals();
-    connectAppSignals();
-	connectRenderPanel();
-}
-
-void CTViewer::buildTitleBar(QWidget* topBarContainer, QVBoxLayout* topBarLayout) 
-{
-    auto* titleBar = new TitleBar(topBarContainer);
-    topBarLayout->addWidget(titleBar);
-}
-
-void CTViewer::buildRibbonTitleBar(QWidget* topBarContainer, QVBoxLayout* topBarLayout) {
-    //第二行  选项卡栏
-    tabBar_ = new QTabBar(topBarContainer);
-    tabBar_->setObjectName(QStringLiteral("mainRibbonTabBar"));
-    tabBar_->setDrawBase(false);
-    tabBar_->setExpanding(false);
-    tabBar_->setMovable(false);
-    tabBar_->setAttribute(Qt::WA_StyledBackground, true); 
-    tabBar_->setStyleSheet(QStringLiteral(
-        "QTabBar#mainRibbonTabBar{background-color:#202020; color:#f5f5f5;}"
-        "QTabBar#mainRibbonTabBar::tab{padding:8px 16px; margin:0px; border:none; background-color:#202020;}"
-        "QTabBar#mainRibbonTabBar::tab:selected{background-color:#333333;}"
-        "QTabBar#mainRibbonTabBar::tab:hover{background-color:#2a2a2a;}"));
-
-    topBarLayout->addWidget(tabBar_);
-}
-
-void CTViewer::buildRibbonTabs()
-{
-    if (!tabBar_ || !ribbonPageRegister_) {
-        return;
-    }
-    
-    while (tabBar_->count() > 0)
-    {
-        tabBar_->removeTab(0);
-    }
-
-    tabBar_->addTab(QStringLiteral("文件"));
-    
-    for (auto page : ribbonPageRegister_->pages()) {
-        tabBar_->addTab(page->tabName());
-    }
-
-    tabBar_->setCurrentIndex(TabIndex::File);
-}
-
-void CTViewer::setRibbonPage(RibbonPage* page)
-{
-    if (!page || !stack_ || !ribbonPageRegister_) {
-        return;
-    }
-
-    stack_->addWidget(page);
-    ribbonPageRegister_->add(page);
-
-    connect(page, &RibbonPage::commandRequested, this, [this](const QString& name) {
-        context_.getCommands().run(name);
-        });
-    
-}
-
-void CTViewer::buildRibbonStack(QWidget* totalContainer, QVBoxLayout* rootLayout) {
-
-    ribbonPageRegister_ = std::make_unique<RibbonPageRegister>();
-
-    stack_ = new QStackedWidget(totalContainer);
-    stack_->setSizePolicy(
-        QSizePolicy::Expanding,
-        QSizePolicy::Fixed);
-    rootLayout->addWidget(stack_, 0);
-    
-
-    whatEmpty_ = new QWidget(stack_);
-    stack_->addWidget(whatEmpty_);
-
-    for (RibbonPage* page : createAllRibbonPages(stack_)) {
-        setRibbonPage(page);
-    }
-}
-
-void CTViewer::buildContentStack(QWidget* totalContainer, QVBoxLayout* rootLayout) {
-    secondstack_ = new QStackedWidget(totalContainer);
-    rootLayout->addWidget(secondstack_, 1);
-
-    pageDocument_ = new DocumentPage(secondstack_);
-    secondstack_->addWidget(pageDocument_);
-
-	buildWorkspacePage();
-	buildEmptyPage();
-}
-
-void CTViewer::buildWorkspacePage()
-{
-    workspacePage_ = new WorkspacePage(secondstack_);
-    secondstack_->addWidget(workspacePage_);
-    QString err;
+    workspacePage_ = new WorkspacePage(this);
+    setCentralWidget(workspacePage_.data());
 
     auto& session = context_.getSessionManager();
     const QPointer<ViewportGather> viewport(workspacePage_->getViewportGather());
-    session.SetViewVisibility([viewport](const std::string& id) { return viewport && viewport->GetViewVisible(id); });
-    connect(viewport, &ViewportGather::refreshRequested, &session, &SessionManager::RequestRender);
-    connect(&session, &SessionManager::hostError, this, [this](const QString& message) { statusBar()->showMessage(message, 5000); });
-    if (!session.initHost(workspacePage_->getHostConfig(),&err)) statusBar()->showMessage(err);
-}
 
-void CTViewer::buildEmptyPage() {
-    //  Empty 页：无数据提示
-    emptyPage_ = new QWidget(secondstack_);
-    emptyPage_->setStyleSheet(QStringLiteral("background-color:#000000;"));
+    session.SetViewVisibility([viewport](const std::string& id) {
+        return viewport && viewport->GetViewVisible(id);
+        });
+    connect(viewport.data(), &ViewportGather::refreshRequested,
+        &session, &SessionManager::RequestRender);
+    connect(&session, &SessionManager::hostError, this, [this](const QString& message) {
+        statusBar()->showMessage(message, 5000);
+        });
 
-    auto ev = new QVBoxLayout(emptyPage_);
-    ev->setContentsMargins(0, 0, 0, 0);
-    ev->setSpacing(0);
-
-    auto tip = new QLabel(QStringLiteral("请先在“文件”中加载数据"), emptyPage_);
-    tip->setAlignment(Qt::AlignCenter);
-    tip->setStyleSheet(QStringLiteral("color:#808080;"));
-    ev->addWidget(tip, 1);
-    secondstack_->addWidget(emptyPage_);
-}
-
-void CTViewer::applyInitialUiState() {
-    if (stack_) {
-        stack_->setCurrentWidget(whatEmpty_);
-        stack_->setVisible(false);
-    }
-    if (secondstack_ && pageDocument_) {
-        secondstack_->setCurrentWidget(pageDocument_);
+    QString error;
+    hostInitialized_ = session.initHost(workspacePage_->getHostConfig(), &error);
+    if (!hostInitialized_) {
+        statusBar()->showMessage(error.isEmpty() ? QStringLiteral("渲染会话初始化失败。") : error);
     }
 }
 
-void CTViewer::connectTabSignals() {
-    connect(tabBar_, &QTabBar::currentChanged, this, &CTViewer::onTabChanged);
-}
-
-void CTViewer::connectDocumentSignals() {
-    connect(pageDocument_, &DocumentPage::moduleClicked, this, [this](const QString& msg) {
-        statusBar()->showMessage(msg, 1500);
-        });
-
-    connect(pageDocument_, &DocumentPage::recentOpenRequested, this, [this](const QString& name) {
-        statusBar()->showMessage(QStringLiteral("正在打开 %1 ...").arg(name), 1500);
-        });
-
-    connect(pageDocument_, &DocumentPage::openRequested, this, &CTViewer::onOpenRequested);
-}
-
-
-void CTViewer::setCommands()
+void CTViewer::wireConnect()
 {
-    //为什么不直接写函数
-    context_.getCommands().add(QStringLiteral("recon.open"), [this]() {
-        openCtReconUi();
-        });
-    context_.getCommands().add(QStringLiteral("reconn.open"), [this]() {
-        openCtReconUi2();
-        });
-    context_.getCommands().add(QStringLiteral("image.save"), [this]() {
-        showSaveTransformedDataDialog();
-        });
-    context_.getCommands().add(QStringLiteral("slicestack.save"), [this]() {
-        showSaveSliceStackDialog();
-        });
-    context_.getCommands().add(QStringLiteral("measure.tools.open"), [this]() {
-        showMeasureToolsDialog();
-        });
-    context_.getCommands().add(QStringLiteral("gap.analysis.open"), [this]() {
-        showGapAnalysisDialog();
-        });
-    context_.getCommands().add(QStringLiteral("crop.box"), [this]() {
-        startBoxCrop();
-        });
-    context_.getCommands().add(QStringLiteral("crop.plane"), [this]() {
-        startPlaneCrop();
-        });
+    connectActions();
+    connectAppSignals();
+    connectSceneTreeSignals();
+    connectRenderPanelSignals();
+}
+
+void CTViewer::showRawImportDialog()
+{
+    if (!rawImportDialog_) {
+		rawImportDialog_ = new RawImportDialog(this);
+        connect(rawImportDialog_.data(), &RawImportDialog::openRequested, this, &CTViewer::hasBeenOpen);
+    }
+
+    if(!rawImportDialog_->isVisible())
+    {
+        rawImportDialog_->resetForOpen();
+        rawImportDialog_->show();
+    }
+}
+
+void CTViewer::connectActions()
+{
+    connect(actions_.openRaw, &QAction::triggered,
+        this, &CTViewer::showRawImportDialog);
+    connect(actions_.openReconstruction, &QAction::triggered,
+        this, &CTViewer::openCtReconUi);
+    connect(actions_.openIncrementalReconstruction, &QAction::triggered,
+        this, &CTViewer::openCtReconUi2);
+    connect(actions_.saveImage, &QAction::triggered,
+        this, &CTViewer::showSaveTransformedDataDialog);
+    connect(actions_.saveSliceStack, &QAction::triggered,
+        this, &CTViewer::showSaveSliceStackDialog);
+    connect(actions_.cropPlane, &QAction::triggered,
+        this, &CTViewer::startPlaneCrop);
+    connect(actions_.cropBox, &QAction::triggered,
+        this, &CTViewer::startBoxCrop);
+    connect(actions_.openMeasurement, &QAction::triggered,
+        this, &CTViewer::showMeasureToolsDialog);
+    connect(actions_.openGapAnalysis, &QAction::triggered,
+        this, &CTViewer::showGapAnalysisDialog);
 }
 
 void CTViewer::showGapAnalysisDialog()
@@ -502,10 +369,10 @@ void CTViewer::showMeasureToolsDialog()//这里要改一下
     measurementDock_->raise();
 }
 
+//修改
 void CTViewer::connectAppSignals()
 {
-    auto& sessionManager =
-        context_.getSessionManager();
+    auto& sessionManager = context_.getSessionManager();
 
     connect(&sessionManager, &SessionManager::volumeActivationToolsReady, this, [this] {
         if (isClosing_ || !context_.hasData() || context_.getVolumeManager().getActiveVolumeid() == 0) return;
@@ -537,7 +404,11 @@ void CTViewer::connectAppSignals()
         &SessionManager::cropBuildFinished,
         this,
         &CTViewer::handleCropBuildFinished);
+}
 
+void CTViewer::connectSceneTreeSignals()
+{
+    
     auto* sceneTree = workspacePage_->getSceneTreePanel();
     connect(sceneTree, &SceneTreePanel::volumeActivated, this, &CTViewer::activateVolume);
     connect(sceneTree, &SceneTreePanel::objectSelected, this, [this](int kind, int volumeId, qulonglong objectId) {
@@ -638,7 +509,7 @@ void CTViewer::connectAppSignals()
         });
 }
 
-void CTViewer::connectRenderPanel()
+void CTViewer::connectRenderPanelSignals()
 {
     auto* renderPanel =
         workspacePage_->getRenderPanel();
@@ -701,88 +572,59 @@ void CTViewer::connectRenderPanel()
         &RenderPanel::clearIsoValue);
 }
 
-//优化 buildxxx 和 applyxxx分离，build只负责算，apply只负责改界面 
-UiState CTViewer::buildUiState(int index) const{
-    UiState state;
-    state.tabIndex = index;
-    const bool hasData = context_.hasData();
+void CTViewer::refreshUiState()
+{
+    auto& session = context_.getSessionManager();
+    auto& volumes = context_.getVolumeManager();
+    const auto state = session.getState();
 
-    if (index == TabIndex::File) {
-		state.showRibbon = false;
-        state.ribbonHeight = 0;
-		state.contentTarget = ContentTarget::Document;
-        state.ribbonPage = whatEmpty_;
-        return state;
-    }
+    const bool available = !isClosing_ && hostInitialized_ && !session.GetIsStopped();
+    const bool ready = available && state == SessionManager::State::Ready;
+    const auto crop = ready ? session.getCropTreeState() : CropTreeState{};
+    const int activeId = volumes.getActiveVolumeid();
+    const bool hasActiveVolume = activeId != 0 && volumes.getVolumes().count(activeId) != 0;
 
-	//其他页   
-    state.showRibbon = true;
-	state.ribbonHeight = iconHeight_;
-    state.contentTarget = hasData ? ContentTarget::Workspace : ContentTarget::Empty;
-    state.ribbonPage = ribbonPageRegister_ ? ribbonPageRegister_->pageByTab(index) : nullptr;
-	return state;
+    const bool idle = available && state != SessionManager::State::Loading && !volumeActivationBusy_ && !crop.isBuilding;
+    const bool canUseData = ready && idle;
+    const bool canUseVolume = canUseData && hasActiveVolume;
+
+    actions_.openRaw->setEnabled(idle);
+    actions_.openReconstruction->setEnabled(idle);
+    actions_.openIncrementalReconstruction->setEnabled(idle);
+    actions_.saveImage->setEnabled(canUseData);
+    actions_.saveSliceStack->setEnabled(canUseData);
+    actions_.openGapAnalysis->setEnabled(canUseData);
+    actions_.cropPlane->setEnabled(canUseVolume);
+    actions_.cropBox->setEnabled(canUseVolume);
+    actions_.openMeasurement->setEnabled(canUseVolume);
+
+    workspacePage_->setDataState(ready, session.getSourcePath());
+    workspacePage_->getRenderPanel()->setEnabled(canUseData && !renderModePending_);
+    auto* tree = workspacePage_->getSceneTreePanel();
+    tree->setEnabled(ready && !volumeActivationBusy_);
+    tree->setCropTreeState(crop);
 }
 
-void CTViewer::applyUiState(const UiState& state) {
-    if (!stack_ || !secondstack_) {
+void CTViewer::hasBeenOpen(const QString& path, const std::array<int, 3>& dims, const std::array<float,3>& spacing, const std::array<float, 3>& origin)
+{
+    auto& session = context_.getSessionManager();
+    if (session.getState() == SessionManager::State::Loading) {
+        rawImportDialog_->notifyFail(QStringLiteral("已有加载任务，请稍后再试。"));
         return;
     }
-    stack_->setVisible(state.showRibbon);
 
-    if (!state.showRibbon) {
-        if (whatEmpty_) {
-            stack_->setCurrentWidget(whatEmpty_);
-        }
-    }
-    else if (state.ribbonPage) {
-		stack_->setCurrentWidget(state.ribbonPage);
-    }
-
-    switch (state.contentTarget) {
-      case ContentTarget::Document:
-        if (pageDocument_) {
-            secondstack_->setCurrentWidget(pageDocument_);
-        }
-        break;
-      case ContentTarget::Workspace:
-        if (workspacePage_) {
-            secondstack_->setCurrentWidget(workspacePage_);
-        }
-        break;
-      case ContentTarget::Empty:
-        if (emptyPage_) {
-            secondstack_->setCurrentWidget(emptyPage_);
-        }
-        break;
-    }
-}
-
-void CTViewer::onTabChanged(int index) {
-    const UiState state = buildUiState(index);
-    applyUiState(state);
-}
-
-void CTViewer::onOpenRequested(const QString& path, const std::array<int, 3>& dims, const std::array<float,3>& spacing, const std::array<float, 3>& origin)
-{
-    setCloseProgressDialog();
+    rawImportPending_ = true;//请求来源
     setOpenProgressDialog(QStringLiteral("loading"), QStringLiteral("loading"));
 
-    fileHasData_ = true;
-
-    QString err;
-    const bool ok =context_.getSessionManager().openData(path,dims,spacing,origin, &err);
-
-    if (!ok) {
-       
-       setCloseProgressDialog();
-       fileHasData_ = false;
-       const QString msg = err.isEmpty()
-           ? QStringLiteral("无法开始加载，请检查文件路径和参数。")
-           : err;
-       pageDocument_->notifyFail(msg);
-       return;
+    QString error;
+    if (session.openData(path, dims, spacing, origin, &error)) 
+    { 
+        return;
     }
 
+    rawImportPending_ = false;
+    setCloseProgressDialog();
+    rawImportDialog_->notifyFail(error.isEmpty()? QStringLiteral("无法开始加载，请检查文件路径和参数。") : error);
 }
 
 //保存切片
@@ -1708,16 +1550,22 @@ void CTViewer::handleSessionChanged(
     applyUiState(buildUiState(tabBar_->currentIndex()));
 }
 
-void CTViewer::handleLoadFinished(
+void CTViewer::handleLoadFinished(//接受加载完的结果，按结果更新业务  需修改这个函数 
     bool issucc,
     QString message)
 {
+    const bool fromRaw = std::exchange(rawImportPending_, false);
     setCloseProgressDialog();
-    bool isDocuOpen = fileHasData_;
 
     if (!issucc) {
-        if (isDocuOpen) {
-			pageDocument_->notifyFail(message.isEmpty() ? QStringLiteral("加载失败，请检查输入参数。") : message);
+        const QString reason = message.isEmpty()
+            ? QStringLiteral("加载失败，请检查输入参数。")
+            : message;
+        if (fromRaw && rawImportDialog_ && rawImportDialog_->isVisible()) {
+            rawImportDialog_->notifyFail(reason);
+        }
+        else {
+            statusBar()->showMessage(reason, 5000);
         }
         return;
     }
@@ -1743,7 +1591,6 @@ void CTViewer::handleLoadFinished(
         qWarning() << "[volumeCaptured] a failed" << err;
     }
     else {
-        // 登记同一份独立归档，不再捕获或复制一份体积。
         originVolumeId_ = volumes.addVolume(QStringLiteral("原始体积 %1").arg(volumes.getVolumes().size() + 1), original);
         volumes.setActiveVolumeid(originVolumeId_);
         //const auto& a = original;
@@ -1757,8 +1604,9 @@ void CTViewer::handleLoadFinished(
     updateSceneTree();
     bindMeasurements();
 
-    if (isDocuOpen) {
-        pageDocument_->closeOpenDialog();
+
+    if (fromRaw && rawImportDialog_) {
+        rawImportDialog_->accept();
     }
 
     HostVisibilityParams p;

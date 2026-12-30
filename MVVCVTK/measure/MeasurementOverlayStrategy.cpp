@@ -44,6 +44,7 @@ void MeasurementOverlayStrategy::AttachRenderer(
 
     RemoveProps();
     m_renderer = renderer;
+
     Refresh();
 }
 

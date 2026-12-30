@@ -1,53 +1,33 @@
 #pragma once
+
 #include <QMainWindow>
 #include <QPointer>
-#include <QPoint>
-#include <QToolButton>
-#include <QLabel>
-#include <QStackedWidget>
-#include <QTabBar>
-#include <QSplitter>
-#include <array>
-#include <memory>
-#include <QDoubleSpinBox>
-#include <optional>
+#include <QString>
 
-#include "c_ui/command/commands.h"
+#include <array>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <vector>
+
 #include "c_ui/context/AppContext.h"
+#include "c_ui/menu/MainWindowActions.h"
 #include "MVVCVTK/SPI/Host/TrustedDataPort.h"
 
-class QVBoxLayout;
-class DocumentPage; 
-class StartPagePage;
-class EditPage;
-class VolumePage;
-class SelectPage;
-class AlignmentPage;
-class GeometryPage;
-class MeasurePage;
-class CADAndThen;
-class AnalysisPage;
-class WindowPage;
-class ReportPage;
-class AnimationPage;
-
-class RenderPanel;
-class SceneTreePanel;
-class TabMap;
-class WorkspaceFlow;
-class WorkspacePage;
-class RibbonPageRegister;
-class RibbonPage;
-class UIReconstruct3D;
-class QProgressDialog;
-class GapAnalysisDialog;
-class QThread;
+class QCloseEvent;
 class QDockWidget;
+class QProgressDialog;
+class QThread;
+class GapAnalysisDialog;
+class RawImportDialog;
+class UIReconstruct3D;
+class WorkspacePage;
 namespace measure { class MeasurementToolPanel; }
 
 class CTViewer : public QMainWindow
 {
     Q_OBJECT
+
 public:
     explicit CTViewer(QWidget* parent = nullptr);
     ~CTViewer();
@@ -57,45 +37,38 @@ protected:
 
 private:
     void buildTheTop();
-    void buildTheMiddle();
-    void wireConnect();
-    void buildTitleBar(QWidget* topBarContainer, QVBoxLayout* topBarLayout);
-    void buildRibbonTitleBar(QWidget* topBarContainer, QVBoxLayout* topBarLayout);
-    void buildRibbonTabs();
-    void buildRibbonStack(QWidget* totalContainer, QVBoxLayout* rootLayout);
-    void buildContentStack(QWidget* totalContainer, QVBoxLayout* rootLayout);
     void buildWorkspacePage();
-    void buildEmptyPage();
-    void applyInitialUiState();
-    void connectTabSignals();
-    void connectDocumentSignals();
+
+    void wireConnect();
+    void connectActions();
     void connectAppSignals();
-    void connectRenderPanel();
-    void handleSessionChanged(
-        SessionManager::State state);
-    void handleLoadFinished(
-        bool issucc,
-        QString message);
-    void setCommands();
-    void onTabChanged(int index);
-    void onOpenRequested(const QString& path,
-        const std::array<int,3>& dims,
-        const std::array<float,3> & spacing,
-        const std::array<float,3>& origin);
+    void connectSceneTreeSignals();
+    void connectRenderPanelSignals();
+    void refreshUiState();
+
+    void showRawImportDialog();
+    void hasBeenOpen(const QString& path,
+        const std::array<int, 3>& dims,
+        const std::array<float, 3>& spacing,
+        const std::array<float, 3>& origin);
+    void handleSessionChanged(SessionManager::State state);
+    void handleLoadFinished(bool issucc, QString message);
+    void setOpenProgressDialog(const QString& text, const QString& title);
+    void setCloseProgressDialog();
+
+    void openCtReconUi();
+    void openCtReconUi2();
     void showSaveSliceStackDialog();
     void showSaveTransformedDataDialog();
     void showMeasureToolsDialog();
     void showGapAnalysisDialog();
-    void setOpenProgressDialog(const QString& text, const QString& title);
-    void setCloseProgressDialog();
-    void setRibbonPage(RibbonPage* page);
-    void openCtReconUi();
-    void openCtReconUi2();
-    void set3DMode(HostRenderMode mode,HostVisibilityParams visibility);
-	void setvolumeQuality(HostVolumeQuality quality);
+
+    void set3DMode(HostRenderMode mode, HostVisibilityParams visibility);
+    void setvolumeQuality(HostVolumeQuality quality);
     void setVisibility(HostVisibilityParams visibility);
     void setIsoValue(double isoValue);
     void setOpacityValue(double opValue);
+
     void startBoxCrop();
     void startPlaneCrop();
     void updateCropTree();
@@ -108,35 +81,28 @@ private:
     void closeMeasurementTools();
 
 private:
-    UiState buildUiState(int index) const;
-    void applyUiState(const UiState& state);
-
-private:
-    QPointer<QWidget> whatEmpty_;
-    QPointer<QWidget> emptyPage_;
-    QPointer<QTabBar> tabBar_;
-    QPointer<DocumentPage> pageDocument_;
-    QPointer<QStackedWidget> stack_;
-    QPointer<QStackedWidget> secondstack_;
-    UIReconstruct3D* uiRecon3d_ = nullptr;
-    QPointer<QProgressDialog> ProgressDialog_;
-    QPointer<WorkspacePage> workspacePage_;
-    QPointer<GapAnalysisDialog> gapAnalysisDialog_;
-    std::unique_ptr<RibbonPageRegister> ribbonPageRegister_;
     AppContext context_;
+    MainWindowActions actions_;
+    QPointer<WorkspacePage> workspacePage_;
+    QPointer<RawImportDialog> rawImportDialog_;
+    QPointer<QProgressDialog> ProgressDialog_;
+    QPointer<GapAnalysisDialog> gapAnalysisDialog_;
+    UIReconstruct3D* uiRecon3d_ = nullptr;
+
+    //需修改
     int originVolumeId_ = 0;
     int latestCroppedVolumeId_ = 0;
     int cropSourceVolumeId_ = 0;
+    bool hostInitialized_ = false;
     bool volumeActivationBusy_ = false;
+    bool rawImportPending_ = false;
     bool isClosing_ = false;
+    bool renderModePending_ = false;
+    std::uint64_t renderModeRequestId_ = 0;
     std::vector<QPointer<QThread>> copyThreads_;
 
-
-private:
     QDockWidget* measurementDock_ = nullptr;
     measure::MeasurementToolPanel* measurementPanel_ = nullptr;
     std::map<int, std::uint64_t> measurementSubscriptions_;
-    int iconHeight_ = 100;
-    bool fileHasData_ = false;
-    std::array<std::optional<HostWindowLevelParams>,3> cropWindowLevels_{}; 
+    std::array<std::optional<HostWindowLevelParams>, 3> cropWindowLevels_{};
 };

@@ -73,6 +73,7 @@ private:
     void startPlaneCrop();
     void updateCropTree();
     void handleCropBuildFinished(bool isSuccess, QString message);
+    class VolumeActivation;
     void activateVolume(int volumeId);
     void updateSceneTree();
     void saveActiveVolumeViewState();

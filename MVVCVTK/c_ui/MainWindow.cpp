@@ -113,6 +113,7 @@ void CTViewer::closeEvent(QCloseEvent* event)
 {
     isClosing_ = true;
     setEnabled(false);
+    refreshUiState();
 
     // 1. 检查是否存在当前窗口的模态子窗口
     QWidget* modalWidget = QApplication::activeModalWidget();
@@ -378,6 +379,7 @@ void CTViewer::connectAppSignals()
         if (isClosing_ || !context_.hasData() || context_.getVolumeManager().getActiveVolumeid() == 0) return;
         restoreActiveVolumeViewState();
         bindMeasurements();
+        refreshUiState();
         workspacePage_->getViewportGather()->requestRefresh();
     });
 
@@ -572,7 +574,7 @@ void CTViewer::connectRenderPanelSignals()
         &RenderPanel::clearIsoValue);
 }
 
-void CTViewer::refreshUiState()
+void CTViewer::refreshUiState()//当前状态反应到页面
 {
     auto& session = context_.getSessionManager();
     auto& volumes = context_.getVolumeManager();
@@ -1094,7 +1096,7 @@ void CTViewer::set3DMode(
     HostRenderMode mode,
     HostVisibilityParams visibility)
 {
-    if (!context_.hasData()) {
+    if (isClosing_ || volumeActivationBusy_ || renderModePending_ || !context_.hasData()) {
         return;
     }
 
@@ -1116,32 +1118,38 @@ void CTViewer::set3DMode(
     }
 
     const auto target = request.targetView;
+    const auto requestId = ++renderModeRequestId_;
+    renderModePending_ = true;
+    refreshUiState();
+
     QPointer<CTViewer> self(this);
-    panel->setEnabled(false);
-
-    auto syncMode = [target, self]() {//查询当前core的状态 ，同步到ui 
-
-        if (!self || self->isClosing_) {
+    const auto syncMode = [self, target, requestId]() {
+        if (!self || self->isClosing_ || requestId != self->renderModeRequestId_)
+        {
             return;
         }
-        auto& session = self->context_.getSessionManager();
-        auto* panel = self->workspacePage_->getRenderPanel();
-        auto state = session.getRenderViewState(target);
-        panel->setRenderMode(state->viewMode);
-        panel->setEnabled(true);
-        };
-    
-    bool ok = context_.getSessionManager().sendRequest(std::move(request),[syncMode](HostResult res) {
-        syncMode();
-    });
 
-    if (!ok) {
+        self->renderModePending_ = false;
+        auto& currentSession = self->context_.getSessionManager();
+        const auto state = currentSession.getRenderViewState(target);
+        if (state) {
+            self->workspacePage_->getRenderPanel()->setRenderMode(state->viewMode);
+        }
+        self->refreshUiState();
+        };
+
+    const bool accepted = session.sendRequest(std::move(request), [self, syncMode](HostResult) {
+        if (self) QMetaObject::invokeMethod(self.data(), syncMode, Qt::QueuedConnection);
+        });
+
+    if (!accepted) {
         syncMode();
         return;
     }
 
-    self->workspacePage_->getViewportGather()->requestRefresh();
-    
+    if (self && !self->isClosing_) {
+        self->workspacePage_->getViewportGather()->requestRefresh();
+    }
 }
 
 void CTViewer::setvolumeQuality(HostVolumeQuality quality)
@@ -1308,7 +1316,7 @@ void CTViewer::updateCropTree()
         return;
     }
 
-    workspacePage_->getSceneTreePanel()->setCropTreeState(context_.getSessionManager().getCropTreeState());
+    refreshUiState();
     updateSceneTree();
 }
 
@@ -1321,6 +1329,7 @@ void CTViewer::handleCropBuildFinished(
     if (!isSuccess) {
         cropWindowLevels_ = {};
         statusBar()->showMessage(message, 5000);
+        refreshUiState();
         return;
     }
     closeMeasurementTools();
@@ -1329,20 +1338,20 @@ void CTViewer::handleCropBuildFinished(
     QString captureError;
     const auto captured = context_.getSessionManager().capturedVolumeSnapshot(&captureError);
 
-    if (!captured) {
-        qDebug() << "[VolumeCapture] B failed:" << captureError;
-    }
-    else {
-        latestCroppedVolumeId_ = volumes.addVolume(QStringLiteral("裁切体积 %1").arg(volumes.getVolumes().size() + 1), captured, sourceVolumeId);
-        volumes.setActiveVolumeid(latestCroppedVolumeId_);
-        const auto& b = captured;
-        qDebug() << "[VolumeCapture] B saved"
-            << "sourceVolumeId=" << sourceVolumeId
-            << "version=" << b->binding->revision
-            << "dims=" << b->image->GetDimensions()[0] << b->image->GetDimensions()[1] << b->image->GetDimensions()[2]
-            << "hasMask=" << (b->validityMask != nullptr)
-            << "image=" << static_cast<const void*>(b->image.GetPointer());
-    }
+    //if (!captured) {
+    //    qDebug() << "[VolumeCapture] B failed:" << captureError;
+    //}
+    //else {
+    //    latestCroppedVolumeId_ = volumes.addVolume(QStringLiteral("裁切体积 %1").arg(volumes.getVolumes().size() + 1), captured, sourceVolumeId);
+    //    volumes.setActiveVolumeid(latestCroppedVolumeId_);
+    //    const auto& b = captured;
+    //    qDebug() << "[VolumeCapture] B saved"
+    //        << "sourceVolumeId=" << sourceVolumeId
+    //        << "version=" << b->binding->revision
+    //        << "dims=" << b->image->GetDimensions()[0] << b->image->GetDimensions()[1] << b->image->GetDimensions()[2]
+    //        << "hasMask=" << (b->validityMask != nullptr)
+    //        << "image=" << static_cast<const void*>(b->image.GetPointer());
+    //}
 
 	auto& sessionManager = context_.getSessionManager();
 
@@ -1364,138 +1373,207 @@ void CTViewer::handleCropBuildFinished(
     cropWindowLevels_ = {};
     updateSceneTree();
     bindMeasurements();
-
+    refreshUiState();
     workspacePage_->getViewportGather()->requestRefresh();
 }
 
+
+
+class CTViewer::VolumeActivation final : public QObject
+{
+public:
+    VolumeActivation(CTViewer& viewer, int volumeId)
+        : QObject(&viewer)
+        , viewer_(viewer)
+        , session_(viewer.context_.getSessionManager())
+        , volumeId_(volumeId)
+        , name_(viewer.context_.getVolumeManager().getVolume(volumeId).name)
+    {
+        connect(&timer_, &QTimer::timeout, this, &VolumeActivation::advance);
+    }
+
+    void start()
+    {
+        elapsed_.start();
+        timer_.start(50);
+    }
+
+private:
+    enum class Phase { Preparing, WaitingForSdk, WaitingForViews, Rejected, MissingViews };
+    static constexpr int timeoutMs = 30000;
+
+    void advance();
+    void prepareAndSubmit();
+    void onSdkResult(HostResult result);
+    void waitForViews();
+    void stop();
+    void fail(const QString& message, bool restoreMeasurements);
+
+    CTViewer& viewer_;
+    SessionManager& session_;
+    const int volumeId_;
+    const QString name_;
+    QTimer timer_;
+    QElapsedTimer elapsed_;
+    Phase phase_ = Phase::Preparing;
+    DataRevisionRef revision_;
+    DataBindingRevision targetBinding_ = 0;
+    std::map<std::string, std::uint64_t> renderTargets_;
+    QString report_;
+};
+
 void CTViewer::activateVolume(int volumeId)
 {
-    if (volumeActivationBusy_) return;
+    if (isClosing_ || volumeActivationBusy_ || !context_.hasData()) return;
+
     auto& volumes = context_.getVolumeManager();
-    if (!context_.hasData() || volumeId == 0 || !volumes.getVolumes().count(volumeId)) return;
-    if (volumeId == volumes.getActiveVolumeid()) return;
+    if (volumeId == 0 || volumeId == volumes.getActiveVolumeid()) return;
+    if (!volumes.getVolumes().count(volumeId)) return;
     if (context_.getSessionManager().getCropTreeState().isBuilding) return;
+
     closeMeasurementTools();
     saveActiveVolumeViewState();
-    const QString name = volumes.getVolume(volumeId).name;
+
     volumeActivationBusy_ = true;
+    ++renderModeRequestId_;
+    renderModePending_ = false;
     setEnabled(false);
+    refreshUiState();
 
-    struct ActivationState {
-        DataRevisionRef revision;
-        DataBindingRevision binding = 0;
-        bool submitted = false;
-        bool committed = false;
-        std::optional<HostResult> result;
-        std::map<std::string, std::uint64_t> renderTargets;
-        QElapsedTimer elapsed;
-    };
-    auto activation = std::make_shared<ActivationState>();
-    activation->elapsed.start();
-    auto* timer = new QTimer(this);
-    timer->setInterval(50);
-    connect(timer, &QTimer::timeout, this, [this, timer, activation, name, volumeId] {
-        if (isClosing_) { timer->stop(); timer->deleteLater(); volumeActivationBusy_ = false; return; }
-        auto& session = context_.getSessionManager();
-        const auto finish = [this, timer](const QString& message, bool restoreMeasurements) {
-            timer->stop();
-            timer->deleteLater();
-            volumeActivationBusy_ = false;
-            setEnabled(true);
-            if (restoreMeasurements) bindMeasurements();
-            workspacePage_->getViewportGather()->requestRefresh();
-            if (!message.isEmpty()) QMessageBox::warning(this, QStringLiteral("体积切换未完成"), message);
-        };
-        QString report;
-        if (!activation->submitted) {
-            if (activation->elapsed.elapsed() >= 30000) {
-                finish(QStringLiteral("等待当前交互结束超时，已保留当前体积。"), true);
-                return;
-            }
-            auto& record = context_.getVolumeManager().getVolume(volumeId);
-            DataBindingRevision binding = 0;
-            bool isPending = false;
-            if (!session.prepareVolumeActivation(record, binding, &report, &isPending)) {
-                if (isPending) return;
-                finish(report, true);
-                return;
-            }
-            if (binding == std::numeric_limits<DataBindingRevision>::max()) {
-                finish(QStringLiteral("数据绑定版本已耗尽。"), true);
-                return;
-            }
-            activation->revision = record.sdkSwitch;
-            activation->binding = binding + 1;
-            activation->submitted = true;
-            HostLoadActivationRequest request;
-            request.dataRevision = activation->revision;
-            request.expectedBindingRevision = binding;
-            QPointer<CTViewer> self(this);
-            QPointer<QTimer> pendingTimer(timer);
-            const bool accepted = session.sendRequest(std::move(request),
-                [self, pendingTimer, activation](HostResult result) {
-                    if (!self || self->isClosing_ || !pendingTimer || !pendingTimer->isActive()) return;
-                    activation->committed = result.isSucceeded;
-                    if (result.isSucceeded) {
-                        QString detail;
-                        (void)self->context_.getSessionManager().areRenderViewsSynchronized(
-                            activation->revision, activation->binding, activation->renderTargets, &detail);
-                        if (activation->renderTargets.size() != 4) {
-                            result.isSucceeded = false;
-                            result.message = detail.toStdString();
-                        }
-                    }
-                    activation->result = std::move(result);
-                });
-            if (!self || self->isClosing_) return;
-            if (!accepted) {
-                finish(QStringLiteral("SDK 未接纳体积激活请求，已保留当前体积。"), true);
-                return;
-            }
-            workspacePage_->getViewportGather()->requestRefresh();
-            return;
-        }
+    auto* activation = new VolumeActivation(*this, volumeId);
+    activation->start();
+}
 
-        if (!activation->result) {
-            if (activation->elapsed.elapsed() < 30000) return;
-            session.clearSession();
-            finish(session.getState() == SessionManager::State::Empty
-                ? QStringLiteral("体积激活超时，SDK 请求已取消，请重新加载。")
-                : QStringLiteral("体积激活超时，SDK 仍在停止，请关闭后重试。"), false);
-            return;
-        }
-        if (!activation->result->isSucceeded) {
-            if (activation->committed) {
-                context_.getVolumeManager().setActiveVolumeid(0);
-                updateSceneTree();
-            }
-            finish(activation->result->message.empty()
-                ? QStringLiteral("SDK 未能完成体积激活，已保留现有数据。")
-                : QString::fromStdString(activation->result->message), !activation->committed);
-            return;
-        }
+void CTViewer::VolumeActivation::advance()
+{
+    if (viewer_.isClosing_) {
+        stop();
+        return;
+    }
 
-        const bool synchronized = session.areRenderViewsSynchronized(
-            activation->revision, activation->binding, activation->renderTargets, &report);
-        if (!synchronized && activation->elapsed.elapsed() < 30000) return;
-        timer->stop();
-        timer->deleteLater();
-        volumeActivationBusy_ = false;
-        setEnabled(true);
-        context_.getVolumeManager().setActiveVolumeid(volumeId);
-        updateSceneTree();
-        QString cleanup;
-        const bool toolsReady = session.finishVolumeActivation(&cleanup);
-        qDebug() << "[VolumeSwitch] activated" << name << "binding=" << activation->binding << report;
-        statusBar()->showMessage(toolsReady
-            ? QStringLiteral("已切换到 %1").arg(name)
-            : QStringLiteral("已切换到 %1，正在清理旧裁切工具。").arg(name), 5000);
-        if (!synchronized) {
-            QMessageBox::warning(this, QStringLiteral("画面仍在更新"),
-                QStringLiteral("体积选择已切换，部分画面尚未完成绘制。%1").arg(report));
-        }
+    switch (phase_) {
+    case Phase::Preparing:
+        prepareAndSubmit();
+        return;
+    case Phase::WaitingForSdk:
+        if (elapsed_.elapsed() < timeoutMs) return;
+        session_.clearSession();
+        viewer_.hostInitialized_ = session_.getState() == SessionManager::State::Empty;
+        fail(viewer_.hostInitialized_
+            ? QStringLiteral("体积激活超时，SDK 请求已取消，请重新加载。")
+            : QStringLiteral("体积激活超时，SDK 仍在停止，请关闭后重试。"), false);
+        return;
+    case Phase::Rejected:
+        fail(report_, true);
+        return;
+    case Phase::MissingViews:
+        // SDK 已经切换输入，不能把测量重新绑定到旧体积。
+        viewer_.context_.getVolumeManager().setActiveVolumeid(0);
+        viewer_.updateSceneTree();
+        fail(report_, false);
+        return;
+    case Phase::WaitingForViews:
+        waitForViews();
+        return;
+    }
+}
+
+void CTViewer::VolumeActivation::prepareAndSubmit()
+{
+    if (elapsed_.elapsed() >= timeoutMs) {
+        fail(QStringLiteral("等待当前交互结束超时，已保留当前体积。"), true);
+        return;
+    }
+
+    auto& record = viewer_.context_.getVolumeManager().getVolume(volumeId_);
+    DataBindingRevision currentBinding = 0;
+    bool pending = false;
+    if (!session_.prepareVolumeActivation(record, currentBinding, &report_, &pending)) {
+        if (!pending) fail(report_, true);
+        return;
+    }
+    if (currentBinding == std::numeric_limits<DataBindingRevision>::max()) {
+        fail(QStringLiteral("数据绑定版本已耗尽。"), true);
+        return;
+    }
+
+    revision_ = record.sdkSwitch;
+    targetBinding_ = currentBinding + 1;
+    HostLoadActivationRequest request;
+    request.dataRevision = revision_;
+    request.expectedBindingRevision = currentBinding;
+
+    phase_ = Phase::WaitingForSdk;
+    QPointer<VolumeActivation> self(this);
+    const bool accepted = session_.sendRequest(std::move(request), [self](HostResult result) {
+        if (!self || !self->timer_.isActive() || self->viewer_.isClosing_) return;
+        self->onSdkResult(std::move(result));
     });
-    timer->start();
+    if (!self || viewer_.isClosing_) return;
+    if (!accepted) {
+        fail(QStringLiteral("SDK 未接纳体积激活请求，已保留当前体积。"), true);
+        return;
+    }
+    viewer_.workspacePage_->getViewportGather()->requestRefresh();
+}
+
+void CTViewer::VolumeActivation::onSdkResult(HostResult result)
+{
+    if (!result.isSucceeded) {
+        report_ = result.message.empty()
+            ? QStringLiteral("SDK 未能完成体积激活，已保留现有数据。")
+            : QString::fromStdString(result.message);
+        phase_ = Phase::Rejected;
+        return;
+    }
+
+    // 首次检查必须在 SDK 完成回调内固定四个视图的绘制目标。
+    (void)session_.areRenderViewsSynchronized(revision_, targetBinding_, renderTargets_, &report_);
+    phase_ = renderTargets_.size() == 4 ? Phase::WaitingForViews : Phase::MissingViews;
+}
+
+void CTViewer::VolumeActivation::waitForViews()
+{
+    const bool synchronized = session_.areRenderViewsSynchronized(
+        revision_, targetBinding_, renderTargets_, &report_);
+    if (!synchronized && elapsed_.elapsed() < timeoutMs) return;
+
+    // 绘制超时不回退已经生效的 SDK 输入。
+    stop();
+    viewer_.context_.getVolumeManager().setActiveVolumeid(volumeId_);
+    viewer_.updateSceneTree();
+    QString cleanup;
+    const bool toolsReady = session_.finishVolumeActivation(&cleanup);
+    viewer_.refreshUiState();
+
+    qDebug() << "[VolumeSwitch] activated" << name_ << "binding=" << targetBinding_ << report_;
+    viewer_.statusBar()->showMessage(toolsReady
+        ? QStringLiteral("已切换到 %1").arg(name_)
+        : QStringLiteral("已切换到 %1，正在清理旧裁切工具。").arg(name_), 5000);
+    if (!synchronized) {
+        QMessageBox::warning(&viewer_, QStringLiteral("画面仍在更新"),
+            QStringLiteral("体积选择已切换，部分画面尚未完成绘制。%1").arg(report_));
+    }
+}
+
+void CTViewer::VolumeActivation::stop()
+{
+    timer_.stop();
+    deleteLater();
+    viewer_.volumeActivationBusy_ = false;
+    if (!viewer_.isClosing_) viewer_.setEnabled(true);
+}
+
+void CTViewer::VolumeActivation::fail(const QString& message, bool restoreMeasurements)
+{
+    stop();
+    if (viewer_.isClosing_) return;
+    if (restoreMeasurements) viewer_.bindMeasurements();
+    viewer_.refreshUiState();
+    viewer_.workspacePage_->getViewportGather()->requestRefresh();
+    if (!message.isEmpty()) {
+        QMessageBox::warning(&viewer_, QStringLiteral("体积切换未完成"), message);
+    }
 }
 
 void CTViewer::setOpenProgressDialog(const QString& text, const QString& title)
@@ -1529,25 +1607,19 @@ void CTViewer::setCloseProgressDialog()
     ProgressDialog_.clear();
 }
 
-void CTViewer::handleSessionChanged(
-    SessionManager::State state)
+void CTViewer::handleSessionChanged(SessionManager::State state)//离开ready状态的业务清理
 {
+    if (isClosing_) {
+        return; 
+    }
+
     if (state != SessionManager::State::Ready) {
+        ++renderModeRequestId_;
+        renderModePending_ = false;
         closeMeasurementTools();
         context_.getVolumeManager().setActiveVolumeid(0);
     }
-    if (workspacePage_) {
-        workspacePage_->setDataState(
-            state == SessionManager::State::Ready,
-            context_.getSessionManager().getSourcePath());
-        updateCropTree();
-    }
-
-    if (!tabBar_) {
-        return;
-    }
-
-    applyUiState(buildUiState(tabBar_->currentIndex()));
+    updateCropTree();
 }
 
 void CTViewer::handleLoadFinished(//接受加载完的结果，按结果更新业务  需修改这个函数 
@@ -1558,15 +1630,14 @@ void CTViewer::handleLoadFinished(//接受加载完的结果，按结果更新�
     setCloseProgressDialog();
 
     if (!issucc) {
-        const QString reason = message.isEmpty()
-            ? QStringLiteral("加载失败，请检查输入参数。")
-            : message;
+        const QString reason = message.isEmpty() ? QStringLiteral("加载失败，请检查输入参数。") : message;
         if (fromRaw && rawImportDialog_ && rawImportDialog_->isVisible()) {
             rawImportDialog_->notifyFail(reason);
         }
         else {
             statusBar()->showMessage(reason, 5000);
         }
+        refreshUiState();
         return;
     }
 
@@ -1613,15 +1684,10 @@ void CTViewer::handleLoadFinished(//接受加载完的结果，按结果更新�
     p.isCrosshairVisible = false;
     setVisibility(std::move(p));
     setvolumeQuality(HostVolumeQuality::High);
-    
+
     auto* viewport = workspacePage_->getViewportGather();
     viewport->requestRefresh();
-
-    if (tabBar_->currentIndex() == TabIndex::File)
-    {
-        tabBar_->setCurrentIndex(TabIndex::Start);
-        return;
-    }
+    refreshUiState();
 }
 
 void CTViewer::closeMeasurementTools()

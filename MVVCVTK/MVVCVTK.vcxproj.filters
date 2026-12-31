@@ -13,26 +13,14 @@
     <Filter Include="c_ui\menu">
       <UniqueIdentifier>{20E96567-2A62-4BAD-B629-FA121FCB71D3}</UniqueIdentifier>
     </Filter>
-    <Filter Include="c_ui\workbenches">
-      <UniqueIdentifier>{f448063f-a7d9-4575-a92f-ef1090cfb4fd}</UniqueIdentifier>
-    </Filter>
     <Filter Include="c_ui\app">
       <UniqueIdentifier>{6d4f1bad-b9b3-4662-8849-ebc2e637acdc}</UniqueIdentifier>
     </Filter>
     <Filter Include="c_ui\panels">
       <UniqueIdentifier>{56c8e114-0866-44e4-af47-f52ec539bea1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="c_ui\workbenches\common">
-      <UniqueIdentifier>{fe6b4d8b-1e53-4c8a-af87-5a8bb6ffb279}</UniqueIdentifier>
-    </Filter>
     <Filter Include="c_ui\workspace">
       <UniqueIdentifier>{eab3d201-b7af-4a42-8dbd-533a061c1e45}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="c_ui\ribbon">
-      <UniqueIdentifier>{c40fa0e1-d38b-48e9-857b-d37381c60db0}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="c_ui\commands">
-      <UniqueIdentifier>{492d76d5-1dd8-43d2-8815-eb80575ef09c}</UniqueIdentifier>
     </Filter>
     <Filter Include="c_ui\window">
       <UniqueIdentifier>{d74b5b1b-ed5e-4aa5-8d39-daa31ed1f132}</UniqueIdentifier>
@@ -86,9 +74,6 @@
     </ClInclude>
     <ClInclude Include="c_ui\app\app.h">
       <Filter>c_ui\app</Filter>
-    </ClInclude>
-    <ClInclude Include="c_ui\workbenches\common\RibbonBulider.h">
-      <Filter>c_ui\ribbon</Filter>
     </ClInclude>
     <ClInclude Include="measure\MeasurementViewport.h">
       <Filter>measure</Filter>
@@ -149,9 +134,6 @@
     <ClCompile Include="measure\MeasurementZoomHandler.cpp">
       <Filter>measure</Filter>
     </ClCompile>
-    <ClCompile Include="c_ui\workbenches\common\RibbonBuilder.cpp">
-      <Filter>c_ui\ribbon</Filter>
-    </ClCompile>
     <ClCompile Include="measure\MeasurementViewport.cpp">
       <Filter>measure</Filter>
     </ClCompile>
@@ -184,15 +166,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="c_ui\workbenches\common\RibbonCommon.h">
-      <Filter>c_ui\workbenches\common</Filter>
-    </ClInclude>
-    <ClInclude Include="c_ui\workbenches\common\IconMaps\RibbonIconMaps.h">
-      <Filter>c_ui\workbenches\common</Filter>
-    </ClInclude>
-    <ClInclude Include="c_ui\command\commands.h">
-      <Filter>c_ui\commands</Filter>
-    </ClInclude>
     <ClInclude Include="c_ui\context\AppContext.h">
       <Filter>c_ui\context</Filter>
     </ClInclude>
@@ -204,21 +177,6 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="c_ui\workbenches\AlignmentPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\AnalysisPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\AnimationPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\CADAndThen.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\DocumentPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
     <ClCompile Include="c_ui\dialogs\RawImportDialog.cpp">
       <Filter>c_ui\dialogs</Filter>
     </ClCompile>
@@ -227,30 +185,6 @@
     </ClCompile>
     <ClCompile Include="c_ui\menu\MainMenuBuilder.cpp">
       <Filter>c_ui\menu</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\EditPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\GeometryPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\MeasurePage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\ReportPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\SelectPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\StartPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\VolumePage.cpp">
-      <Filter>c_ui\workbenches</Filter>
-    </ClCompile>
-    <ClCompile Include="c_ui\workbenches\WindowPage.cpp">
-      <Filter>c_ui\workbenches</Filter>
     </ClCompile>
     <ClCompile Include="c_ui\app\app.cpp">
       <Filter>c_ui\app</Filter>
@@ -273,49 +207,10 @@
     <ClCompile Include="c_ui\windows\TitleBar.cpp">
       <Filter>c_ui\window</Filter>
     </ClCompile>
-    <ClCompile Include="c_ui\ribbon\RibbonPage.cpp">
-      <Filter>c_ui\ribbon</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <QtMoc Include="c_ui\workbenches\DocumentPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
     <QtMoc Include="c_ui\dialogs\RawImportDialog.h">
       <Filter>c_ui\dialogs</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\AlignmentPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\AnalysisPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\AnimationPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\CADAndThen.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\EditPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\GeometryPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\MeasurePage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\ReportPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\StartPage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\VolumePage.h">
-      <Filter>c_ui\workbenches</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\workbenches\WindowPage.h">
-      <Filter>c_ui\workbenches</Filter>
     </QtMoc>
     <QtMoc Include="c_ui\context\SessionManager.h">
       <Filter>c_ui\context</Filter>
@@ -331,9 +226,6 @@
     </QtMoc>
     <QtMoc Include="c_ui\contextarea\WorkspacePage.h">
       <Filter>c_ui\workspace</Filter>
-    </QtMoc>
-    <QtMoc Include="c_ui\ribbon\RibbonPage.h">
-      <Filter>c_ui\ribbon</Filter>
     </QtMoc>
     <QtMoc Include="c_ui\windows\Titlebar.h">
       <Filter>c_ui\window</Filter>

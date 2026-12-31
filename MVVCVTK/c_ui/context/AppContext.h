@@ -1,22 +1,11 @@
 #pragma once
 
-#include "c_ui/command/Commands.h"
 #include "c_ui/context/SessionManager.h"
 #include "c_ui/context/VolumeManager.h"
 
 class AppContext
 {
 public:
-    Commands& getCommands()
-    {
-        return commands_;
-    }
-
-    const Commands& getCommands() const
-    {
-        return commands_;
-    }
-
     SessionManager& getSessionManager()
     {
         return sessionManager_;
@@ -43,7 +32,6 @@ public:
     }
 
 private:
-    Commands commands_;
     SessionManager sessionManager_;
     VolumeManager volumeManager_;
 };

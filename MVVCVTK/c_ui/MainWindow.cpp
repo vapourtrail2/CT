@@ -54,12 +54,10 @@
 #include <QScreen>
 #include <QSize>
 #include <QSizePolicy>  
-#include <QStackedWidget>
 #include <QStatusBar>
 #include <QStringList>
 #include <QStyle>
 #include <QThread>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QAction>
@@ -1312,7 +1310,8 @@ void CTViewer::startPlaneCrop()
 
 void CTViewer::updateCropTree()
 {
-    if (!workspacePage_) {
+    if (isClosing_ || !workspacePage_)
+    {
         return;
     }
 
@@ -1320,7 +1319,7 @@ void CTViewer::updateCropTree()
     updateSceneTree();
 }
 
-void CTViewer::handleCropBuildFinished(
+void CTViewer::handleCropBuildFinished(//也得改 裁切完成
     bool isSuccess,
     QString message)
 {
@@ -1337,21 +1336,17 @@ void CTViewer::handleCropBuildFinished(
     volumes.setActiveVolumeid(0);
     QString captureError;
     const auto captured = context_.getSessionManager().capturedVolumeSnapshot(&captureError);
-
-    //if (!captured) {
-    //    qDebug() << "[VolumeCapture] B failed:" << captureError;
-    //}
-    //else {
-    //    latestCroppedVolumeId_ = volumes.addVolume(QStringLiteral("裁切体积 %1").arg(volumes.getVolumes().size() + 1), captured, sourceVolumeId);
-    //    volumes.setActiveVolumeid(latestCroppedVolumeId_);
-    //    const auto& b = captured;
-    //    qDebug() << "[VolumeCapture] B saved"
-    //        << "sourceVolumeId=" << sourceVolumeId
-    //        << "version=" << b->binding->revision
-    //        << "dims=" << b->image->GetDimensions()[0] << b->image->GetDimensions()[1] << b->image->GetDimensions()[2]
-    //        << "hasMask=" << (b->validityMask != nullptr)
-    //        << "image=" << static_cast<const void*>(b->image.GetPointer());
-    //}
+    if (captured) {
+        const QString name = QStringLiteral("裁切体积 %1").arg(volumes.getVolumes().size() + 1);
+        latestCroppedVolumeId_ = volumes.addVolume(name, captured, sourceVolumeId);
+        volumes.setActiveVolumeid(latestCroppedVolumeId_);
+    }
+    else {
+        const QString reason = captureError.isEmpty()
+            ? QStringLiteral("未取得裁剪后的体积快照。")
+            : captureError;
+        statusBar()->showMessage(QStringLiteral("裁剪结果未登记，%1").arg(reason), 8000);
+    }
 
 	auto& sessionManager = context_.getSessionManager();
 
@@ -1376,8 +1371,6 @@ void CTViewer::handleCropBuildFinished(
     refreshUiState();
     workspacePage_->getViewportGather()->requestRefresh();
 }
-
-
 
 class CTViewer::VolumeActivation final : public QObject
 {
